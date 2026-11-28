@@ -152,7 +152,7 @@ After search, jobs pass through 5 filters in order:
 3. **Salary filter** -- Hard floor at 70% of `min_base` (keeps jobs with unknown salary)
 4. **Level filter** -- Rejects jobs 2+ levels above/below current title. A seeker whose current level is entry keeps every posting `src/job_finder/entry_level.py` flags (that module also drives the board's "Entry level" chip)
 5. **Role relevance filter** -- Uses `_match_roles()` to reject titles that don't match target roles (catches JobSpy noise like "Software Engineer" appearing in nurse searches)
-6. **Staffing agency filter** -- Removes known staffing/recruitment agencies
+6. **Staffing agency filter** -- Removes known staffing/recruitment agencies, except postings with stated contract terms (agencies employ most W2 contractors; one rule in `src/job_finder/staffing.py`)
 
 Each filter also purges existing DB records that no longer match.
 
@@ -186,7 +186,7 @@ one board don't black out a run -- run with >=2 working boards so an open circui
 one still leaves results.
 
 **Plugin scrapers** (`src/job_finder/tools/scrapers/`, auto-discovered on import): career
-sources (Remotive, Himalayas, We Work Remotely, HN Who's Hiring, RemoteOK, CryptoJobsList,
+sources (Indeed contract roles for the saved roles, Remotive, Himalayas, We Work Remotely, HN Who's Hiring, RemoteOK, CryptoJobsList,
 Getro, Consider, Arbeitnow, The Muse, YC Work at a Startup, the California public employers
 EdJoin and CSU Careers, plus ATS scrapers for Greenhouse,
 Lever, Ashby, and Workday driven by user watchlist) and quest-kind sources (focus groups,
@@ -199,6 +199,17 @@ that no sweep or refresh runs. The per-kind lineup, the curation verdict, resear
 declined-with-reasons list live in `docs/source-coverage.md`. Adding a scraper = one
 decorated file with a `kind` id validated at import; every run lands in `scrape_runs` and
 is judged by `GET /api/v1/scrapers/health`.
+
+## Contract roles
+
+`src/job_finder/employment.py` classifies a career row's stated terms
+(contract, contract_to_hire, temp, or "") from the title, description, and the
+board's own job type, stored as `applications.employment_type` at save time.
+It never guesses: "Senior Contract Administrator" is a salaried procurement
+job. The board's Contract chip, `/applications?contract_only=true`, and the
+MCP `search_work(contract_only=True)` all filter on it. The `indeed-contract`
+source asks Indeed's contract filter for the saved roles (IC titles first)
+near each saved place and remote.
 
 ## Key Patterns to Reuse
 

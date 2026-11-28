@@ -15,6 +15,8 @@ describe('SourceCategoryChips', () => {
         onSelect={() => {}}
         foundingOnly={false}
         onFoundingToggle={() => {}}
+        contractOnly={false}
+        onContractToggle={() => {}}
       />,
     );
 
@@ -32,6 +34,8 @@ describe('SourceCategoryChips', () => {
         onSelect={() => {}}
         foundingOnly
         onFoundingToggle={onFoundingToggle}
+        contractOnly={false}
+        onContractToggle={() => {}}
       />,
     );
 
@@ -54,6 +58,8 @@ describe('SourceCategoryChips', () => {
         onSelect={onSelect}
         foundingOnly={false}
         onFoundingToggle={() => {}}
+        contractOnly={false}
+        onContractToggle={() => {}}
       />,
     );
 
@@ -69,9 +75,35 @@ describe('SourceCategoryChips', () => {
         onSelect={() => {}}
         foundingOnly={false}
         onFoundingToggle={() => {}}
+        contractOnly={false}
+        onContractToggle={() => {}}
       />,
     );
 
     expect(screen.getByRole('button', { name: 'Startups & founding 7' })).toBeTruthy();
+  });
+
+  it('lets Contract compose with Founding and a source category', () => {
+    const onContractToggle = vi.fn();
+    render(
+      <SourceCategoryChips
+        counts={{ jobspy: 30 }}
+        selected="jobspy"
+        onSelect={() => {}}
+        foundingOnly={false}
+        onFoundingToggle={() => {}}
+        contractOnly
+        onContractToggle={onContractToggle}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Contract' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Founding' }).getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Contract' }));
+    expect(onContractToggle).toHaveBeenCalledOnce();
   });
 });

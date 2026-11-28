@@ -1,7 +1,8 @@
 /* Browse the full career inventory by source kind. "My roles" is the default
    focused view (candidates that match your target roles); the source chips
-   open everything available from that kind of source. Founding is a separate,
-   composable filter, so it can narrow My roles or any source category. Counts
+   open everything available from that kind of source. Founding and Contract
+   are separate, composable filters, so either can narrow My roles or any
+   source category. Counts
    are the full inventory, showing the real breadth even when few roles match. */
 
 import { chipActiveClass, chipClass, chipCountClass, chipInactiveClass, chipRowLabelClass } from './chip-classes';
@@ -28,6 +29,8 @@ interface SourceCategoryChipsProps {
   onSelect: (category: string | null) => void;
   foundingOnly: boolean;
   onFoundingToggle: () => void;
+  contractOnly: boolean;
+  onContractToggle: () => void;
 }
 
 export function SourceCategoryChips({
@@ -36,6 +39,8 @@ export function SourceCategoryChips({
   onSelect,
   foundingOnly,
   onFoundingToggle,
+  contractOnly,
+  onContractToggle,
 }: SourceCategoryChipsProps) {
   const present = CATEGORY_ORDER.filter((c) => (counts?.[c] ?? 0) > 0);
 
@@ -61,6 +66,14 @@ export function SourceCategoryChips({
         className={`${chipClass} ${foundingOnly ? chipActiveClass : chipInactiveClass}`}
       >
         Founding
+      </button>
+      <button
+        type="button"
+        aria-pressed={contractOnly}
+        onClick={onContractToggle}
+        className={`${chipClass} ${contractOnly ? chipActiveClass : chipInactiveClass}`}
+      >
+        Contract
       </button>
       {present.map((c) => (
         <button

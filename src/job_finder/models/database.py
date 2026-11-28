@@ -69,6 +69,10 @@ class ApplicationRecord(Base):
     # from the location text: a US place filter must not pass a job that is
     # remote only for another country. See remote_scope.classify_remote_scope.
     remote_scope = Column(String(12), default="", index=True)
+    # The stated employment type ('contract'/'contract_to_hire'/'temp'/''),
+    # classified at save time from the title, description, and the board's
+    # own job type. See job_finder.employment.
+    employment_type = Column(String(20), default="", server_default="", index=True)
     # Uniqueness is per POOL, not global (see __table_args__): the hosted
     # shared board keeps one row per URL in the NULL-workspace pool, and a
     # workspace's clone-on-touch copy of a shared quest row may carry the
@@ -559,6 +563,17 @@ def _migrate_db(engine) -> None:
                         text("UPDATE applications SET remote_scope = :s WHERE id = :i"),
                         {"s": scope, "i": _id},
                     )
+        if "employment_type" not in existing_cols:
+            # Backfilled once by models/employment_type_repair at startup.
+            conn.execute(
+                text("ALTER TABLE applications ADD COLUMN employment_type VARCHAR(20) DEFAULT ''")
+            )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_applications_employment_type "
+                    "ON applications (employment_type)"
+                )
+            )
         if "date_posted" not in existing_cols:
             conn.execute(
                 text("ALTER TABLE applications ADD COLUMN date_posted VARCHAR(40) DEFAULT ''")
@@ -937,11 +952,29 @@ def save_application(
     is_rolling: bool = False,
     first_quest_ok: bool = False,
     quest_json: str = "",
+    job_type: str | None = None,
+    employment_type: str | None = None,
 ) -> ApplicationRecord | None:
-    """Save a new application record to the database. Returns None if duplicate URL."""
+    """Save a new application record to the database. Returns None if duplicate URL.
+
+    ``job_type`` is the board's own label (JobSpy spelling); it feeds the
+    employment classification and is not stored itself.
+    """
     vertical = vertical or "career"
     if vertical not in APPLICATION_VERTICALS:
         raise ValueError(f"unknown application vertical: {vertical!r}")
+    from job_finder.employment import employment_type_for_job
+
+    employment_type = (
+        employment_type_for_job({
+            "title": job_title,
+            "description": description,
+            "job_type": job_type,
+            "employment_type": employment_type,
+        })
+        if vertical == "career"
+        else ""
+    )
     # Store empty URLs as None so SQLite unique constraint allows multiples
     if not job_url:
         job_url = None
@@ -1007,6 +1040,13 @@ def save_application(
                 if search_run_id and existing.search_run_id != search_run_id:
                     existing.search_run_id = search_run_id
                     changed = True
+                # A later source may state terms the first one hid (Indeed's
+                # contract label). Silence never erases a stored type, and a
+                # stated conversion path is never downgraded to plain contract.
+                if employment_type and (
+                    not existing.employment_type or employment_type == "contract_to_hire"
+                ):
+                    existing.employment_type = employment_type
                 # Refresh classification on re-scrape so improved tagging (e.g.
                 # source-based startup detection) replaces a stale value. Never
                 # downgrade a known tier back to "Unknown".
@@ -1202,6 +1242,9 @@ def save_application(
                         if salary_source and not cand.salary_source:
                             cand.salary_source = salary_source
                             updated = True
+                        if employment_type and not cand.employment_type:
+                            cand.employment_type = employment_type
+                            updated = True
                         if date_posted:
                             from job_finder.tools.scrapers._utils import _parse_posted_date
 
@@ -1296,6 +1339,7 @@ def save_application(
             location=location,
             state_codes=state_codes_field(location),
             remote_scope=_remote_scope_field(location, job_title),
+            employment_type=employment_type,
             job_url=job_url,
             source=source,
             industry_tags=industry_tags_json,

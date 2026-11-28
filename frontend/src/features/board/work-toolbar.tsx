@@ -86,6 +86,9 @@ interface WorkToolbarProps {
   /** Named founding roles plus source-stated first functional hires. */
   foundingOnly: boolean;
   onFoundingOnly: () => void;
+  /** Postings that state contract, contract-to-hire, or temp terms. */
+  contractOnly: boolean;
+  onContractOnly: () => void;
 }
 
 interface FilterChip {
@@ -241,6 +244,8 @@ export function WorkToolbar({
   onPostedDays,
   foundingOnly,
   onFoundingOnly,
+  contractOnly,
+  onContractOnly,
 }: WorkToolbarProps) {
   const { runId: searchRunId } = useSearchContext();
   const { run, ready, running } = useRunWorkSearch();
@@ -331,6 +336,9 @@ export function WorkToolbar({
       label: 'founding / first hire',
       clear: onFoundingOnly,
     });
+  }
+  if (contractOnly) {
+    chips.push({ key: 'contract', label: 'contract / temp', clear: onContractOnly });
   }
 
   return (

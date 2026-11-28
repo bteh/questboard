@@ -1002,6 +1002,22 @@ def run_startup_repairs(engine) -> None:
             "company taxonomy repair failed; will retry next launch", exc_info=True
         )
     try:
+        from job_finder.models.employment_type_repair import (
+            EMPLOYMENT_TYPE_REPAIR_VERSION,
+            repair_employment_types,
+        )
+
+        tagged = repair_employment_types(engine)
+        if tagged:
+            logger.info(
+                "employment type repair v%d: tagged %d contract row(s)",
+                EMPLOYMENT_TYPE_REPAIR_VERSION, tagged,
+            )
+    except Exception:
+        logger.warning(
+            "employment type repair failed; will retry next launch", exc_info=True
+        )
+    try:
         from job_finder.models.remote_flag_repair import (
             REMOTE_FLAG_REPAIR_VERSION,
             repair_remote_flags,

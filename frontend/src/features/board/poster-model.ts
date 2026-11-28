@@ -54,6 +54,14 @@ export function skillBadgeFor(app: ApplicationResponse): PosterModel['skillBadge
   return { label: `${n} skill${n === 1 ? '' : 's'} match`, band: lf.band };
 }
 
+/* Stated contract terms (job_finder.employment): the one flavor tag a career
+   card carries besides "adjacent match", because it changes how you apply. */
+const CONTRACT_TAGS: Record<string, string | undefined> = {
+  contract: 'contract',
+  contract_to_hire: 'contract-to-hire',
+  temp: 'temp',
+};
+
 const FIT_WORD: Record<'strong' | 'good' | 'reach' | 'skip', string> = {
   strong: 'strong fit',
   good: 'good fit',
@@ -226,12 +234,16 @@ export function posterModelFor(app: ApplicationResponse, sourceLabel = ''): Post
   if (statedCatch) copy = { ...copy, catchLine: statedCatch };
 
   // Location already reads on the meta line, so "remote" never doubles as a
-  // tag. Career rows carry no flavor tags; a quest keeps its work type only
+  // tag. Career rows carry only stated contract terms; a quest keeps its work type only
   // when it adds something the meta doesn't (hybrid/onsite, never "remote").
   const isCareer = (app.vertical || 'career') === 'career';
   const wt = (app.work_type || '').trim();
+  const terms = isCareer ? CONTRACT_TAGS[app.employment_type ?? ''] : undefined;
   const tags: string[] = isCareer
-    ? (app.match_bucket === 'adjacent' ? ['adjacent match'] : [])
+    ? [
+        ...(terms ? [terms] : []),
+        ...(app.match_bucket === 'adjacent' ? ['adjacent match'] : []),
+      ]
     : (!wt || wt === 'unknown' || wt.toLowerCase() === 'remote' ? [] : [wt]);
 
   const company = cleanCompany(app.company);

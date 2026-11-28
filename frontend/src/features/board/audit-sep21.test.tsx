@@ -17,7 +17,7 @@ describe('chip rows', () => {
   it('names each row so level chips are not read as sources', () => {
     render(
       <>
-        <SourceCategoryChips counts={{ remote: 82 }} selected={null} onSelect={() => {}} foundingOnly={false} onFoundingToggle={() => {}} />
+        <SourceCategoryChips counts={{ remote: 82 }} selected={null} onSelect={() => {}} foundingOnly={false} onFoundingToggle={() => {}} contractOnly={false} onContractToggle={() => {}} />
         <LevelChips counts={{ ic: 249, lead: 68, manager: 233 }} selected={null} onSelect={() => {}} />
       </>,
     );
