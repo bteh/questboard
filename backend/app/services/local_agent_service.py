@@ -1395,11 +1395,14 @@ def _search_work_uncached(
     # Saved roles are titles, so an individual-contributor role bounds the
     # board to individual-contributor titles. An ad-hoc query ("Data
     # Engineering") names a field, not a title, so a query set bounds levels
-    # only when one of its terms names a level.
+    # only when one of its terms names a level. "Senior Data Engineer"
+    # names an IC level just as explicitly as "Data Engineering Manager"
+    # names a leadership level.
     wanted_levels = _wanted_levels(terms)
-    if wanted_levels == {None} and not terms_are_saved_roles:
+    has_ic_level = any(ic_seniority(term) not in (None, "plain") for term in terms)
+    if wanted_levels == {None} and not terms_are_saved_roles and not has_ic_level:
         wanted_levels = set()
-    wanted_seniorities = _wanted_ic_seniorities(terms) if terms_are_saved_roles else set()
+    wanted_seniorities = _wanted_ic_seniorities(terms) if terms_are_saved_roles or has_ic_level else set()
     explicit_location = " ".join(location.split())[:120]
     if explicit_location:
         effective_places = [explicit_location]

@@ -132,6 +132,11 @@ def build_sidecar(*, target_arch: str = "") -> Path:
         # import stable as the library adds scraper modules between releases.
         "--collect-submodules",
         "jobspy",
+        # Cosign discovery uses DDGS, which dynamically imports its search engines.
+        "--collect-submodules",
+        "ddgs.engines",
+        "--hidden-import",
+        "ddgs.ddgs",
         # Bundle the keyring library + OS backends so the packaged
         # desktop runtime can store API keys in the system Keychain
         # instead of a plaintext local file. This lets dev and desktop

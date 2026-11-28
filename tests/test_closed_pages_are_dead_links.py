@@ -244,6 +244,15 @@ def _statuses(board) -> dict[str, str]:
     return {row.job_title: row.url_status for row in board.db.query(board.AR).all()}
 
 
+def test_cosign_index_link_remains_unverified(board) -> None:
+    _add(board, "Data Engineer", "https://cosign.co/jobs/0ofgjzo0je", "cosign")
+    with patch("requests.head") as head, patch("requests.get") as get:
+        result = board.svc.check_urls(board.db)
+    assert result == {"checked": 1, "alive": 0, "dead": 0, "unknown": 1}
+    head.assert_not_called()
+    get.assert_not_called()
+
+
 def test_check_urls_marks_a_soft_closed_builtin_row_dead_before_the_apply_target(board) -> None:
     _add(board, "Sift Stack manager", BUILTIN_SIFT, "builtin")
 

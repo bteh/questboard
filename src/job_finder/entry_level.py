@@ -66,7 +66,7 @@ _YEARS_RE = re.compile(
 SENIOR_YEARS = 5
 
 
-def demands_senior_years(description: str | None) -> bool:
+def demands_senior_years(description: str | None, *, require_work_context: bool = False) -> bool:
     """True when a description asks for five or more years. A range counts
     by its floor, so "3-5 years" stays open and "5-7 years" does not."""
     text = _WORD_NUMBER_RE.sub(lambda m: _WORD_NUMBERS[m.group(1).lower()], str(description or ""))
@@ -74,7 +74,12 @@ def demands_senior_years(description: str | None) -> bool:
         floor = int(match.group(1))
         if floor < SENIOR_YEARS or floor > 30:
             continue
-        if match.group(2) or "experience" in match.group(3).lower():
+        context = match.group(3).lower()
+        if "experience" in context or (require_work_context and re.match(
+            r"\s+(?:of\s+)?(?:building|developing|designing|operating|managing|leading)\b", context,
+        )):
+            return True
+        if match.group(2) and not require_work_context:
             return True
     return False
 

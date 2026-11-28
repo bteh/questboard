@@ -45,6 +45,7 @@ TITLES = [
     "Head of Data",
     "VP, Data Engineering",
     "Chief Data Officer",
+    "Junior Data Engineer",
     "Senior Data Engineer",
     "Staff Data Engineer",
 ]
@@ -102,6 +103,24 @@ def _visible(db) -> set[str]:
 
     result = local_agent_service.search_work(db, page_size=50)
     return {str(row["title"]) for row in result["results"]}
+
+
+def test_explicit_senior_ic_search_keeps_its_track_and_floor(tmp_path, monkeypatch) -> None:
+    from app.services import local_agent_service
+
+    db, generator = _make_db(tmp_path, monkeypatch, ["Director of Data Engineering"])
+    try:
+        def titles(*terms):
+            result = local_agent_service.search_work(db, queries=list(terms), page_size=50)
+            return {row["title"] for row in result["results"]}
+
+        assert titles("Senior Data Engineer") == {"Senior Data Engineer", "Staff Data Engineer"}
+        mixed = titles("Senior Data Engineer", "Data Engineering Manager")
+        assert {"Senior Data Engineer", "Data Engineering Manager"} <= mixed
+        assert not {"Junior Data Engineer", "VP, Data Engineering", "Director of Data Engineering"} & mixed
+        assert "Director of Data Engineering" in titles("Data Engineering")
+    finally:
+        generator.close()
 
 
 def test_manager_and_lead_seeker_sees_only_those_levels(tmp_path, monkeypatch) -> None:

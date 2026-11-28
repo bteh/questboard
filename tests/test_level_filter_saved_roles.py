@@ -95,6 +95,19 @@ def test_level_filter_unchanged_without_saved_roles():
     assert kept == []
 
 
+def test_manager_can_search_an_unlevelled_ic_title_that_explicitly_requires_senior_experience():
+    jobs = [
+        {"title": "Analytics Engineer", "description": "5+ years of analytics engineering experience."},
+        {"title": "Data Engineer", "description": "At least five years building data pipelines."},
+        {"title": "Analytics Engineer", "description": "Our company has been in business for 15+ years."},
+        {"title": "Junior Data Engineer", "description": "Our team has 10 years of experience."},
+    ]
+    kept = _filter_jobs_by_level(
+        jobs, {"current_level": "manager"}, target_roles=["Analytics Engineer", "Data Engineer"],
+    )
+    assert kept == jobs[:2]
+
+
 @pytest.fixture()
 def read_time_db(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"

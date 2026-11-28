@@ -337,7 +337,8 @@ def start_run(
     if workspace_id:
         for existing in _runs.values():
             if (
-                existing.workspace_id == workspace_id
+                not durable
+                and existing.workspace_id == workspace_id
                 and existing.status in ("pending", "running")
             ):
                 logger.info(
@@ -348,8 +349,9 @@ def start_run(
 
         # A stdio MCP process has its own memory, so its in-flight run is not
         # visible in this module's _runs when another assistant process starts.
-        # Durable callers also consult the shared DB before creating a second
-        # pull for the same workspace.
+        # The desktop worker finishes durable pulls in another process. The
+        # requester's in-memory run can say "pending" long after completion.
+        # Only reuse it when the shared DB still identifies it as active.
         if durable:
             active_record = None
 
@@ -361,6 +363,10 @@ def start_run(
 
             _with_db(_active_callback)
             if active_record is not None:
+                cached = _runs.get(active_record.run_id)
+                if cached is not None and cached.status in ("pending", "running"):
+                    cached.status = active_record.status
+                    return cached
                 existing = PipelineRun(
                     run_id=active_record.run_id,
                     profile="workspace",
