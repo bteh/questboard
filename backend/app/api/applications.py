@@ -252,6 +252,7 @@ def _to_response(record) -> ApplicationResponse:
         description=record.description or "",
         is_remote=record.is_remote or False,
         work_type=getattr(record, "work_type", "") or "",
+        employment_type=getattr(record, "employment_type", "") or "",
         salary_min=record.salary_min,
         salary_max=record.salary_max,
         salary_currency=getattr(record, "salary_currency", "") or "",
@@ -330,6 +331,8 @@ def list_applications(
     company_type: str | None = None,
     is_remote: bool | None = None,
     founding_only: bool = False,
+    # stated contract, contract-to-hire, or temp terms (job_finder.employment)
+    contract_only: bool = False,
     work_type: str | None = None,
     location: str | None = Query(
         None,
@@ -441,6 +444,7 @@ def list_applications(
             company_type=company_type,
             is_remote=is_remote,
             founding_only=founding_only,
+            contract_only=contract_only,
             work_type=work_type,
             location=location,
             location_strict=location_strict,
@@ -496,6 +500,8 @@ def list_profile_work(
     ),
     is_remote: bool | None = None,
     founding_only: bool = False,
+    # stated contract, contract-to-hire, or temp terms (job_finder.employment)
+    contract_only: bool = False,
     posted_within_days: int | None = Query(None, ge=1, le=365),
     found_within_days: int | None = Query(
         None,
@@ -607,6 +613,7 @@ def list_profile_work(
             salary_currency=salary_currency,
             is_remote=is_remote,
             founding_only=founding_only,
+            contract_only=contract_only,
             exclude_staffing_agencies=exclude_staffing_agencies,
             posted_within_days=posted_within_days,
             found_within_days=found_within_days,

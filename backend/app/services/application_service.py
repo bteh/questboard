@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 # through it so quest rows never leak into career surfaces by omission.
 from job_finder.models.database import APPLICATION_VERTICALS, scoped_applications
 from job_finder.place_areas import WORD_EXCLUDES, Area, area_for
-from job_finder.staffing import STAFFING_AGENCY_NAMES
+from job_finder.employment import CONTRACT_TYPES
+from job_finder.staffing import staffing_exclusion_condition
 from job_finder.title_aliases import TITLE_ABBREVIATIONS, abbreviations_for
 from app.models.application import ApplicationRecord
 
@@ -491,6 +492,7 @@ def board_filter_conditions(
     salary_currency: str | None = None,
     is_remote: bool | None = None,
     founding_only: bool = False,
+    contract_only: bool = False,
     exclude_staffing_agencies: bool = False,
     first_quest_ok: bool | None = None,
     pay_stated: bool = False,
@@ -511,11 +513,10 @@ def board_filter_conditions(
         conditions.append(model.is_remote == is_remote)
     if founding_only:
         conditions.append(founding_role_condition(model))
+    if contract_only:
+        conditions.append(model.employment_type.in_(CONTRACT_TYPES))
     if exclude_staffing_agencies:
-        company = func.lower(func.coalesce(model.company, ""))
-        conditions.append(and_(
-            *(~company.like(f"%{name}%") for name in STAFFING_AGENCY_NAMES)
-        ))
+        conditions.append(staffing_exclusion_condition(model))
     place = place_filter(model, location, location_strict)
     if place is not None:
         conditions.append(place)
@@ -700,6 +701,7 @@ def get_applications(
     company_type: str | None = None,
     is_remote: bool | None = None,
     founding_only: bool = False,
+    contract_only: bool = False,
     exclude_staffing_agencies: bool = False,
     work_type: str | None = None,
     location: str | list[str] | None = None,
@@ -773,6 +775,7 @@ def get_applications(
         salary_currency=salary_currency,
         is_remote=is_remote,
         founding_only=founding_only,
+        contract_only=contract_only,
         exclude_staffing_agencies=exclude_staffing_agencies,
         first_quest_ok=first_quest_ok,
         pay_stated=pay_stated,

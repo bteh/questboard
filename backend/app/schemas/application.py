@@ -17,6 +17,8 @@ class ApplicationBase(BaseModel):
     description: str = ""
     is_remote: bool = False
     work_type: str = ""
+    # contract | contract_to_hire | temp | "" (job_finder.employment)
+    employment_type: str = ""
     salary_min: float | None = None
     salary_max: float | None = None
     salary_currency: str = ""

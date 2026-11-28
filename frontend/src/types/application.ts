@@ -96,6 +96,8 @@ export interface ApplicationBase {
   description: string;
   is_remote: boolean;
   work_type: string;
+  /** Stated contract terms: contract | contract_to_hire | temp | '' (never guessed). */
+  employment_type?: string;
   salary_min: number | null;
   salary_max: number | null;
   // Normalized pay fields, absent on records saved before they shipped.
@@ -292,6 +294,8 @@ export interface ApplicationFilters {
   is_remote?: boolean;
   /** Named founding roles plus source-stated first functional hires. */
   founding_only?: boolean;
+  /** Rows whose posting states contract, contract-to-hire, or temp terms. */
+  contract_only?: boolean;
   /** Annual pay floor; the API keeps rows with no stated pay. */
   salary_min?: number;
   /** Annual pay ceiling; the API keeps rows with no stated pay. */

@@ -61,7 +61,8 @@ from job_finder.scoring.score_cache import cache_key as ai_score_cache_key
 from job_finder.scoring.score_cache import load_cached as load_cached_ai_score
 from job_finder.scoring.score_cache import save_cached as save_cached_ai_score
 from job_finder.entry_level import demands_senior_years, is_entry_level
-from job_finder.staffing import STAFFING_AGENCY_NAMES, is_staffing_agency
+from job_finder.employment import employment_type_for_job
+from job_finder.staffing import STAFFING_AGENCY_NAMES, excluded_as_staffing, is_staffing_agency
 from job_finder.tools.job_search_tool import search_jobs
 from job_finder.tools.resume_parser_tool import find_resume, parse_resume
 
@@ -2631,7 +2632,8 @@ class JobFinderPipeline:
         *,
         progress: Callable[[str], None] | None = None,
     ) -> list[dict]:
-        """Remove jobs posted by known staffing/recruitment agencies.
+        """Remove jobs posted by known staffing/recruitment agencies, except
+        stated contract roles (job_finder.staffing.excluded_as_staffing).
 
         Reads ``search_settings.exclude_staffing_agencies`` from config.
         Returns the (possibly filtered) list.
@@ -2643,7 +2645,7 @@ class JobFinderPipeline:
         pre_count = len(jobs)
         filtered = [
             j for j in jobs
-            if not self._is_staffing_agency(j.get("company", ""))
+            if not excluded_as_staffing(j.get("company", ""), employment_type_for_job(j))
         ]
         dropped = pre_count - len(filtered)
         if dropped:
@@ -3525,6 +3527,8 @@ class JobFinderPipeline:
                 work_type=job.get("work_type", ""),
                 search_run_id=search_run_id,
                 workspace_id=self.config.get("workspace", {}).get("workspace_id"),
+                job_type=job.get("job_type"),
+                employment_type=job.get("employment_type"),
             )
             if rec:
                 job["db_id"] = rec.id

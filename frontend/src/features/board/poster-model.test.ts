@@ -70,6 +70,18 @@ describe('the poster model', () => {
       .toEqual(['adjacent match']);
   });
 
+  it('tags a career card with its stated contract terms, first', () => {
+    const tags = (overrides: Partial<ApplicationResponse>) =>
+      posterModelFor(app({ vertical: 'career', ...overrides }), 'Indeed').tags;
+    expect(tags({ employment_type: 'contract' })).toEqual(['contract']);
+    expect(tags({ employment_type: 'contract_to_hire', match_bucket: 'adjacent' }))
+      .toEqual(['contract-to-hire', 'adjacent match']);
+    expect(tags({ employment_type: 'temp' })).toEqual(['temp']);
+    expect(tags({ employment_type: '' })).toEqual([]);
+    // a quest row never borrows the career contract tag
+    expect(posterModelFor(app({ vertical: 'lens', employment_type: 'contract' }), 'x').tags).toEqual([]);
+  });
+
   it('a quest keeps a work type only when it adds something the meta lacks', () => {
     expect(posterModelFor(app({ vertical: 'camera', is_remote: true, work_type: 'remote' }), 'x').tags).toEqual([]);
     expect(posterModelFor(app({ vertical: 'lens', work_type: 'hybrid' }), 'x').tags).toEqual(['hybrid']);

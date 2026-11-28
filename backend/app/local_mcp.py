@@ -265,11 +265,18 @@ def search_work(
     posted_within_days: int | None = None,
     page_size: int = 20,
     use_saved_preferences: bool = True,
+    contract_only: bool = False,
 ) -> dict[str, Any]:
     """Retrieve a compact relevance-first career shortlist with hard filters.
 
     Each row carries assistant_review.state. Reuse rows marked current as rank
     anchors; spend model work only on rows marked needs_review.
+
+    A row whose posting states contract terms carries employment_type
+    (contract, contract_to_hire, or temp); no key means none stated.
+    contract_only=True keeps only those rows; staffing-agency contract
+    roles stay in either way. A
+    contract's hourly pay is annualized at 2,080 hours against the floor.
     """
 
     with _database_session() as db:
@@ -283,6 +290,7 @@ def search_work(
             posted_within_days=posted_within_days,
             page_size=page_size,
             use_saved_preferences=use_saved_preferences,
+            contract_only=contract_only,
         )
 
 

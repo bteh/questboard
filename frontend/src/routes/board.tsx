@@ -145,6 +145,14 @@ const PRESETS: Preset[] = [
     params: { founding_only: true },
     careerOnly: true,
   },
+  /* stated contract, contract-to-hire, or temp terms; agency contract roles
+     pass the staffing setting (job_finder.staffing) */
+  {
+    key: 'contract',
+    label: 'contract',
+    params: { contract_only: true },
+    careerOnly: true,
+  },
   /* score_source narrows to AI-scored rows: the keyword fallback stamps
      STRONG_APPLY on a lenient scale, and those guesses must not pad this
      chip's count or ride its filter */
@@ -490,7 +498,7 @@ function BoardPage() {
     careerLane &&
     Boolean(
       search || place || payFloor !== null || payCeiling !== null || postedDays ||
-        activeKeys.has('founding'),
+        activeKeys.has('founding') || activeKeys.has('contract'),
     );
   const workLaneBase = useMemo<ApplicationFilters>(
     () => ({
@@ -893,6 +901,8 @@ function BoardPage() {
               onPostedDays={setPostedDays}
               foundingOnly={activeKeys.has('founding')}
               onFoundingOnly={() => toggle('founding')}
+              contractOnly={activeKeys.has('contract')}
+              onContractOnly={() => toggle('contract')}
             />
             <SourceCategoryChips
               counts={workMeta?.source_categories}
@@ -900,6 +910,8 @@ function BoardPage() {
               onSelect={selectSourceCategory}
               foundingOnly={activeKeys.has('founding')}
               onFoundingToggle={() => toggle('founding')}
+              contractOnly={activeKeys.has('contract')}
+              onContractToggle={() => toggle('contract')}
             />
             <LevelChips counts={workMeta?.levels} selected={level} onSelect={selectLevel} />
           </>

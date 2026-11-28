@@ -1063,6 +1063,8 @@ def _save_search_results(
             date_posted=job.get("date_posted"),
             date_confidence=job.get("date_confidence"),
             date_updated=job.get("date_updated"),
+            job_type=job.get("job_type"),
+            employment_type=job.get("employment_type"),
         )
     new_jobs = max(0, get_session().query(ApplicationRecord).count() - before_count)
     progress_cb(f"Saved {len(jobs)} jobs to database ({new_jobs} new)")

@@ -826,6 +826,10 @@ def _candidate_payload(record: ApplicationRecord, *, detail: bool = False) -> di
                 "first_quest_ok": bool(record.first_quest_ok),
             }
         )
+    # Only stated terms ride along: a key on every row would push a full
+    # page past the agent tool-result budget (tests/test_mcp_result_size.py).
+    if record.employment_type:
+        payload["employment_type"] = record.employment_type
     return payload
 
 
@@ -1285,6 +1289,7 @@ def search_work(
     compensation_floor: float | None = None,
     compensation_currency: str | None = None,
     founding_only: bool = False,
+    contract_only: bool = False,
     posted_within_days: int | None = None,
     found_within_days: int | None = None,
     timezone_name: str = "UTC",
@@ -1301,6 +1306,7 @@ def search_work(
         compensation_floor=compensation_floor,
         compensation_currency=compensation_currency,
         founding_only=founding_only,
+        contract_only=contract_only,
         posted_within_days=posted_within_days,
         found_within_days=found_within_days,
         timezone_name=timezone_name,
@@ -1325,6 +1331,7 @@ def search_work(
         compensation_floor,
         compensation_currency,
         founding_only,
+        contract_only,
         posted_within_days,
         found_within_days,
         timezone_name,
@@ -1347,6 +1354,7 @@ def _search_work_uncached(
     compensation_floor: float | None = None,
     compensation_currency: str | None = None,
     founding_only: bool = False,
+    contract_only: bool = False,
     posted_within_days: int | None = None,
     # Arrived-in-the-last-N-days by the board's own date_found stamp; unlike
     # the posted window it can never hide a row for lacking a source date.
@@ -1443,6 +1451,9 @@ def _search_work_uncached(
         # final 300 rows instead made a real founding role disappear whenever
         # ordinary exact-title matches consumed every shortlist slot.
         founding_only=founding_only,
+        # Stated contract terms only (job_finder.employment). Agency
+        # contract rows already pass the staffing rule.
+        contract_only=contract_only,
         exclude_staffing_agencies=exclude_staffing_agencies,
         location=effective_places or None,
         location_strict=bool(
@@ -1698,6 +1709,7 @@ def _search_work_uncached(
             "salary_flex": salary_flex,
             "match_strictness": strictness,
             "exclude_staffing_agencies": exclude_staffing_agencies,
+            "contract_only": contract_only,
             "posted_within_days": effective_freshness_window,
             "saved_max_days_old": saved_days if use_saved_preferences else None,
             "unknown_freshness_policy": (

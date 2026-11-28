@@ -26,6 +26,7 @@ export function getProfileWork(filters: ApplicationFilters = {}): Promise<Profil
     salary_currency: filters.salary_currency,
     is_remote: filters.is_remote,
     founding_only: filters.founding_only,
+    contract_only: filters.contract_only,
     posted_within_days: filters.posted_within_days,
     found_within_days: filters.found_within_days,
     timezone_name:
