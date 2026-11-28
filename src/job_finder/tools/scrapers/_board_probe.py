@@ -48,6 +48,12 @@ def _scraper_module(host: str):
     return import_module(f"job_finder.tools.scrapers.{module_name}")
 
 
+def board_reader(host: str) -> Callable:
+    """The existing per-company postings reader for a supported ATS."""
+    _, func_name = PROBES[host]
+    return getattr(_scraper_module(host), func_name)
+
+
 def probe_status(host: str) -> Callable[[str], int | None]:
     """Build a probe: slug in, the HTTP status its board answered out.
 
@@ -55,8 +61,7 @@ def probe_status(host: str) -> Callable[[str], int | None]:
     deliberately not 404: a host having a bad minute must not read as hundreds
     of companies ceasing to exist.
     """
-    _, func_name = PROBES[host]
-    fetch = getattr(_scraper_module(host), func_name)
+    fetch = board_reader(host)
 
     def probe(slug: str) -> int | None:
         seen: list[int | None] = []

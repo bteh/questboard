@@ -248,6 +248,28 @@ class StartRunIdempotentTest(unittest.TestCase):
         self.assertEqual(result.status, "pending")
         self.assertNotEqual(result.run_id, "old-run")
 
+    def test_durable_refresh_reuses_only_a_run_the_desktop_worker_still_sees_as_active(self) -> None:
+        loop = asyncio.new_event_loop()
+        self.addCleanup(loop.close)
+        cached = self._seed_active_run("ws", "previous")
+        cached.status = "pending"
+        opts = dict(
+            roles=["Data Engineer"], locations=["Remote"], keywords=[], include_remote=True,
+            max_days_old=45, use_ai=False, profile="workspace", mode="search_only",
+            loop=loop, workspace_id="ws", durable=True,
+        )
+        with (
+            patch.object(self.pipeline_service, "get_settings", return_value=SimpleNamespace(hosted_mode=False)),
+            patch.object(self.pipeline_service, "_with_db", side_effect=lambda callback: callback(None)),
+            patch("app.services.workspace_service.get_active_search_run",
+                  side_effect=[SimpleNamespace(run_id="previous", status="running"), None]),
+            patch.object(self.pipeline_service, "_send_event"),
+            patch.object(self.pipeline_service, "_emit_stage_event"),
+        ):
+            self.assertIs(self.pipeline_service.start_run(**opts), cached)
+            self.assertEqual(cached.status, "running")
+            self.assertNotEqual(self.pipeline_service.start_run(**opts).run_id, cached.run_id)
+
     def test_start_run_does_not_collide_across_workspaces(self) -> None:
         """An active run for workspace A must not block workspace B."""
         loop = asyncio.new_event_loop()

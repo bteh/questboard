@@ -89,6 +89,13 @@ r/slavelabour, and r/PKMNTCGDeals stay in the tree as research tooling
 
 ## Verdicts that shaped the lineup
 
+- **Cosign Jobs** feeds Find Work through publicly indexed posting links.
+  Questboard checks a bounded number of employers' own job boards for exact
+  titles and uses those postings for locations, dates, pay, and application
+  links when available. Index-only results link to Cosign and carry an
+  unknown verification status. This gives partial coverage without a Cosign
+  account. [Job board](https://cosign.co/jobs) · [Developer guide](https://cosign.co/docs)
+
 - **User Interviews** serves its public browse page from an open JSON
   API with compensation on every listing. The best-liked paid-research
   platform on r/beermoney. The find of the research pass.

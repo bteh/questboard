@@ -49,7 +49,7 @@ from job_finder.company_classifier import (
 )
 from job_finder.company_signals import fill_funding_from_text
 from job_finder.place_areas import named_area_for, search_places
-from job_finder.role_bounds import saved_roles_reject
+from job_finder.role_bounds import ic_seniority, role_tokens, saved_roles_reject
 from job_finder.scoring import score_job_basic, get_company_baselines, normalize_company_key
 from job_finder.scoring.dimensions import (
     _extract_level,
@@ -60,7 +60,7 @@ from job_finder.scoring.helpers import annualize_amount
 from job_finder.scoring.score_cache import cache_key as ai_score_cache_key
 from job_finder.scoring.score_cache import load_cached as load_cached_ai_score
 from job_finder.scoring.score_cache import save_cached as save_cached_ai_score
-from job_finder.entry_level import is_entry_level
+from job_finder.entry_level import demands_senior_years, is_entry_level
 from job_finder.staffing import STAFFING_AGENCY_NAMES, is_staffing_agency
 from job_finder.tools.job_search_tool import search_jobs
 from job_finder.tools.resume_parser_tool import find_resume, parse_resume
@@ -1483,10 +1483,18 @@ def _filter_jobs_by_level(
 
     current_level = resolve_current_level(career_cfg)
     seeker_is_entry = current_level <= 1
+    plain_ic_targets = [
+        role_tokens(role) for role in target_roles or [] if ic_seniority(role) == "plain"
+    ] if 2 < current_level - tol_senior <= 3 else []
 
     def _kept_anyway(job: dict) -> bool:
         if seeker_is_entry and is_entry_level(job.get("title"), job.get("description")):
             return True
+        # An exact IC target can be senior work without "Senior" in the
+        # title. Linear's Analytics Engineer explicitly requires 5+ years.
+        if plain_ic_targets and role_tokens(job.get("title")) in plain_ic_targets:
+            if demands_senior_years(job.get("description"), require_work_context=True):
+                return True
         return _explicitly_wanted(job)
 
     pre_count = len(jobs)

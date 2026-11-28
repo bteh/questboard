@@ -1334,6 +1334,10 @@ def check_urls(
 
     def _classify(record: ApplicationRecord) -> str:
         url = str(record.job_url or "")
+        # Index-only Cosign links have no anonymous posting-verification API.
+        # Employer URLs discovered through Cosign still get the normal check.
+        if url.startswith("https://cosign.co/jobs/"):
+            return "unknown"
         if (record.source or "").strip().casefold() == "ashby":
             ashby_status = _classify_ashby(url)
             if ashby_status is not None:
