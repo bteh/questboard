@@ -56,6 +56,13 @@ def test_startup_chip_counts_classifier_tiers(db_session):
 
     rows = {
         "elite": _row(database, company="Scale-ish", job_url="https://x/elite", company_type="Elite Startup"),
+        "elite_funded": _row(
+            database,
+            company="FundedCo",
+            job_url="https://x/elitef",
+            company_type="Elite Startup",
+            funding_stage="Series B",
+        ),
         "early": _row(database, company="TinyCo", job_url="https://x/early", company_type="Early Startup"),
         "growth_verified": _row(
             database,
@@ -83,7 +90,10 @@ def test_startup_chip_counts_classifier_tiers(db_session):
         .all()
     }
 
-    assert rows["elite"].company in matched, "Elite Startup tier must count as a startup"
+    # Owner ruling, Nov 30 2026: curated unicorns (no stated round) are
+    # giants and leave the shelf; a big Series A-C round still counts.
+    assert rows["elite"].company not in matched, "an unfunded Elite Startup is a giant"
+    assert rows["elite_funded"].company in matched, "Elite Startup with a Series B stays"
     assert rows["early"].company in matched, "Early Startup tier must count as a startup"
     assert rows["growth_verified"].company in matched, "funding-verified Growth Stage must count"
     assert rows["yc_source"].company in matched, "startup-board source must still count"

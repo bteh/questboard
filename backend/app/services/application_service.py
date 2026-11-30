@@ -445,12 +445,23 @@ def _place_match(model, location: str):
     return place_match, seeker_is_us
 
 
+# Baker Tilly (Nov 30 2026): "join the founding team of the firm's AI product
+# group" is a new team inside an established firm, not a founding seat.
+_IN_FIRM_FOUNDING_PHRASES = tuple(
+    f"founding team of {owner}{apostrophe}s"
+    for owner in ("the firm", "our firm", "the company", "our company")
+    for apostrophe in ("'", "’")
+)
+
+
 def founding_role_condition(model):
     """The single, narrow definition of a founding seat used by every shelf.
 
     Company-origin prose often mentions a founding team without making the
     advertised role one. These phrases describe the seat itself; keeping the
     predicate here prevents Founding and Startup from quietly disagreeing.
+    A founding team "of the firm's" or "of our company's" new group is an
+    internal team at an established employer, so it never counts.
     """
     title = func.lower(func.coalesce(model.job_title, ""))
     description = func.lower(func.coalesce(model.description, ""))
@@ -475,9 +486,12 @@ def founding_role_condition(model):
         "first sales hire",
         "first finance hire",
     )
-    return or_(
-        title.like("%founding%"),
-        *(description.like(f"%{phrase}%") for phrase in explicit_founding_phrases),
+    return and_(
+        or_(
+            title.like("%founding%"),
+            *(description.like(f"%{phrase}%") for phrase in explicit_founding_phrases),
+        ),
+        *(~description.like(f"%{phrase}%") for phrase in _IN_FIRM_FOUNDING_PHRASES),
     )
 
 
@@ -614,30 +628,51 @@ def source_category_condition(model, source_category: str):
         ).like('%"crypto"%')
         return or_(taxonomy_predicate, source_predicate)
     if source_category == "startup":
-        # Strict, auditable signals only. In particular, an Ashby/Greenhouse/
-        # BuiltIn row is not a startup merely because startups use that board.
-        company_type = func.lower(func.coalesce(model.company_type, ""))
-        funding_stage = func.lower(func.coalesce(model.funding_stage, ""))
-        early_funding = or_(
-            funding_stage.like("%pre-seed%"),
-            funding_stage.like("%pre seed%"),
-            funding_stage.like("%seed%"),
-            funding_stage.like("%angel%"),
-            funding_stage.like("%bootstrap%"),
-            funding_stage.like("%series a%"),
-        )
-        return or_(
-            source_predicate,
-            # The classifier's startup tiers. "Growth Stage" needs a real
-            # funding_stage behind it: the classifier also stamps it as the
-            # default for unknown companies from Greenhouse/Lever/Ashby, and
-            # board membership alone must not make a startup.
-            company_type.in_(("early startup", "elite startup")),
-            and_(company_type == "growth stage", funding_stage != ""),
-            early_funding,
-            founding_role_condition(model),
-        )
+        return _startup_shelf_condition(model, source_predicate)
     return source_predicate
+
+
+_EARLY_FUNDING = ("pre-seed", "pre seed", "seed", "angel", "bootstrap", "series a")
+_STARTUP_ROUNDS = ("pre-seed", "pre seed", "seed", "series a", "series b", "series c")
+_LATE_ROUNDS = ("series d", "series e", "series f", "series g")
+_GIANT_TIERS = ("faang+", "big tech", "enterprise", "midsize")
+
+
+def _stage_names_any(funding_stage, rounds: tuple[str, ...]):
+    return or_(*(funding_stage.like(f"%{name}%") for name in rounds))
+
+
+def _startup_shelf_condition(model, source_predicate):
+    """Strict, auditable startup signals; giants never qualify.
+
+    An Ashby/Greenhouse/BuiltIn row is not a startup merely because startups
+    use that board. Owner ruling Nov 30 2026, "drop giants": Stripe and
+    Anthropic ride the curated "Elite Startup" tier with no stated round, so
+    that tier needs a pre-seed through Series C round (Function Health
+    series b and Atticus series c stay), and Series D or later never counts.
+    """
+    company_type = func.lower(func.coalesce(model.company_type, ""))
+    funding_stage = func.lower(func.coalesce(model.funding_stage, ""))
+    startup_round = _stage_names_any(funding_stage, _STARTUP_ROUNDS)
+    giant = or_(
+        company_type.in_(_GIANT_TIERS),
+        and_(company_type == "elite startup", ~startup_round),
+    )
+    return and_(
+        ~_stage_names_any(funding_stage, _LATE_ROUNDS),
+        or_(
+            source_predicate,
+            company_type == "early startup",
+            and_(company_type == "elite startup", startup_round),
+            # The classifier also stamps "Growth Stage" as the default for
+            # unknown Greenhouse/Lever/Ashby companies, so it needs a stated
+            # stage ("YC S19 (growth)", "Series B") behind it.
+            and_(company_type == "growth stage", funding_stage != ""),
+            _stage_names_any(funding_stage, _EARLY_FUNDING),
+            # Amazon's "founding team of a new business" is still Amazon.
+            and_(founding_role_condition(model), ~giant),
+        ),
+    )
 
 
 def live_row_condition(model):

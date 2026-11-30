@@ -77,5 +77,5 @@ def test_scraper_stops_on_a_short_page() -> None:
         )
 
     assert len(jobs) == 1
-    # One short page per network for the founding query and its base query.
-    assert fetch.call_count == 4
+    # One short page per collection for the founding query and its base query.
+    assert fetch.call_count == 2 * len(mod._STARTUP_COLLECTIONS)

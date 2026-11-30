@@ -185,8 +185,11 @@ def fill_funding_from_text(job: dict[str, Any]) -> dict[str, Any]:
     a round is talking about a customer or a fund, and the startup shelf
     trusts funding_stage on its own. A YC company's own job board outranks
     the text: "YC W19 (early)" says more than a "backed by Y Combinator" seed.
+    Last comes the round a VC board reported for the company (Circadia Health
+    is Series A on Khosla's Getro board; its Ashby posting never says so).
     """
     from job_finder.company_classifier import known_list_tier
+    from job_finder.company_taxonomy import company_funding_stage
     from job_finder.startup_boards import startup_stage_for_url
 
     if job.get("funding_stage") and job.get("total_funding"):
@@ -201,4 +204,8 @@ def fill_funding_from_text(job: dict[str, Any]) -> dict[str, Any]:
     for key, value in found.items():
         if not job.get(key):
             job[key] = value
+    if not job.get("funding_stage"):
+        stage = company_funding_stage(str(job.get("company") or ""))
+        if stage:
+            job["funding_stage"] = stage
     return job

@@ -7,10 +7,16 @@ filter kept it for a Los Angeles + US-remote seeker. Save now reads the title
 when the location is silent; this repair applies the same rule
 (remote_scope.classify_remote_scope) to rows already stored.
 
-Only empty scopes are touched: a scope the location stated is never
-overridden by the title. The version marker is stamped only once the table
-holds rows, so a fresh install does not mark the repair done before any data
-arrives.
+v2 (Nov 30 2026): a broad region location now defers to a country in the
+title, so TRM Labs "... Data Platform (Canada)" at "North America" was stored
+as "us" and must become "intl"; "South America" became an international
+region. v2 re-judges empty and "us" scopes. classify_remote_scope is the only
+writer of the column, so a re-judged row changes only where the rule changed;
+a specific US place in the location still keeps "us", and a scope is never
+cleared.
+
+The version marker is stamped only once the table holds rows, so a fresh
+install does not mark the repair done before any data arrives.
 
 Own module by the same rule as the other repairs: maintenance.py is past its
 size budget.
@@ -27,7 +33,7 @@ from job_finder.models.company_tier_repair import _applied_version, _record_vers
 logger = logging.getLogger(__name__)
 
 REMOTE_SCOPE_TITLE_REPAIR_NAME = "remote_scope_from_title"
-REMOTE_SCOPE_TITLE_REPAIR_VERSION = 1
+REMOTE_SCOPE_TITLE_REPAIR_VERSION = 2
 
 _REQUIRED_COLS = frozenset({"id", "job_title", "location", "remote_scope"})
 
@@ -36,15 +42,15 @@ def _scan(conn) -> int:
     from job_finder.remote_scope import classify_remote_scope
 
     rows = conn.execute(text(
-        "SELECT id, location, job_title FROM applications "
-        "WHERE (remote_scope IS NULL OR remote_scope = '') "
+        "SELECT id, location, job_title, remote_scope FROM applications "
+        "WHERE (remote_scope IS NULL OR remote_scope IN ('', 'us')) "
         "AND job_title IS NOT NULL AND job_title != ''"
     )).fetchall()
 
     changed = 0
-    for row_id, location, title in rows:
+    for row_id, location, title, stored in rows:
         scope = classify_remote_scope(location, title=title)
-        if not scope:
+        if not scope or scope == (stored or ""):
             continue
         # updated_at stays untouched so the repair does not reshuffle the log.
         conn.execute(
@@ -56,7 +62,7 @@ def _scan(conn) -> int:
 
 
 def repair_remote_scope_from_titles(engine, *, force: bool = False) -> int:
-    """Fill empty remote_scope from the title; returns the number of rows set."""
+    """Re-judge empty and "us" remote_scope rows; returns the number changed."""
     inspector = inspect(engine)
     names = inspector.get_table_names()
     ready = "applications" in names and _REQUIRED_COLS.issubset(
