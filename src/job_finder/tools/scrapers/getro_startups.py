@@ -4,6 +4,11 @@ Questboard already searches two crypto-specific Getro collections. Getro's
 public Community collection is a separate, much broader pool across VC and
 accelerator portfolios. Querying it by the seeker's role families adds early-
 stage and founding jobs without crawling each fund's branded board.
+
+Community does not mirror every fund. Thrive, General Catalyst, Khosla,
+Insight, Upfront and Bonfire run their own Getro collections whose jobs never
+appear in Community (checked live Nov 30 2026), so each is searched directly
+at a shallower depth.
 """
 
 from __future__ import annotations
@@ -18,15 +23,28 @@ from job_finder.tools.scrapers.getro import _fetch_search, _normalize_job
 logger = logging.getLogger(__name__)
 
 _COMMUNITY_COLLECTION_ID = 8870
-# Techstars' official Getro board currently carries thousands of openings and
-# is especially valuable for companies that never appear in hand-maintained ATS
-# seeds. Community remains the broad cross-fund lane; Techstars is additive.
-_STARTUP_COLLECTIONS: list[tuple[str, int]] = [
-    ("community", _COMMUNITY_COLLECTION_ID),
-    ("techstars", 89),
-]
 _PAGE_SIZE = 20
+# Eight collections drew 578 matching rows for one 14-role profile (Nov 30
+# 2026); a 300 clamp silently dropped the later role families.
+RESULT_CEILING = 600
 _MAX_PAGES_PER_QUERY = 4
+# Six fund boards at full depth would cost ~150 requests per refresh; two pages
+# each keeps them near 70 while the first 40 results already carry the matches.
+_FUND_BOARD_PAGES = 2
+# (slug, collection id, page cap per query). Techstars' official Getro board
+# carries thousands of openings and is especially valuable for companies that
+# never appear in hand-maintained ATS seeds. Community remains the broad
+# cross-fund lane; Techstars and the fund boards are additive.
+_STARTUP_COLLECTIONS: list[tuple[str, int, int]] = [
+    ("community", _COMMUNITY_COLLECTION_ID, _MAX_PAGES_PER_QUERY),
+    ("techstars", 89, _MAX_PAGES_PER_QUERY),
+    ("thrive", 2105, _FUND_BOARD_PAGES),
+    ("general-catalyst", 222, _FUND_BOARD_PAGES),
+    ("khosla", 257, _FUND_BOARD_PAGES),
+    ("insight", 246, _FUND_BOARD_PAGES),
+    ("upfront", 184, _FUND_BOARD_PAGES),
+    ("bonfire", 790, _FUND_BOARD_PAGES),
+]
 _MAX_QUERIES = 6
 
 _PREFIX_RE = re.compile(
@@ -87,6 +105,7 @@ def _search_queries(roles: list[str] | None) -> list[str]:
     # startup-only shelf so source provenance never guesses company stage.
     category="vc",
     enabled_by_default=True,
+    result_ceiling=RESULT_CEILING,
 )
 def search_getro_startups(
     roles: list[str] | None = None,
@@ -95,7 +114,7 @@ def search_getro_startups(
     include_founding: bool = True,
     **kwargs,
 ) -> list[dict]:
-    """Search the Community collection by role family.
+    """Search the Community, Techstars, and fund collections by role family.
 
     Getro's query search is intentionally broad, so the local title matcher
     remains strict at this source boundary. A founding data job still matches
@@ -107,7 +126,7 @@ def search_getro_startups(
     if not queries:
         return []
 
-    limit = max(1, min(int(max_results or 200), 300))
+    limit = max(1, min(int(max_results or 200), RESULT_CEILING))
     results: list[dict] = []
     seen: set[str] = set()
 
@@ -115,8 +134,11 @@ def search_getro_startups(
         exhausted: set[int] = set()
         for page in range(_MAX_PAGES_PER_QUERY):
             page_had_rows = False
-            for collection_slug, collection_id in _STARTUP_COLLECTIONS:
+            for collection_slug, collection_id, max_pages in _STARTUP_COLLECTIONS:
                 if collection_id in exhausted:
+                    continue
+                if page >= max_pages:
+                    exhausted.add(collection_id)
                     continue
                 raw_jobs = _fetch_search(collection_id, page, query=query)
                 if not raw_jobs:
@@ -144,7 +166,7 @@ def search_getro_startups(
                         continue
                     seen.add(key)
                     results.append(job)
-                # A short page exhausts only this collection, not its peer.
+                # A short page exhausts only this collection, not its peers.
                 if len(raw_jobs) < _PAGE_SIZE:
                     exhausted.add(collection_id)
             if not page_had_rows or len(exhausted) == len(_STARTUP_COLLECTIONS):

@@ -186,12 +186,14 @@ def test_startup_shelf_no_longer_lists_airbnb_after_repair(db_session) -> None:
 
     shelf = application_service.source_category_condition(ApplicationRecord, "startup")
     before = {r.company for r in db_session.query(ApplicationRecord).filter(shelf)}
-    assert before == {"Airbnb", "Anthropic"}, "harness: both rows sit on the shelf pre-repair"
+    # Owner ruling, Nov 30 2026: an Elite Startup with no stated round is a
+    # giant, so neither row reaches the shelf even before the tier repair.
+    assert before == set()
 
     assert repair_company_tiers(database._engine, force=True) == 1
     db_session.expire_all()
 
     after = {r.company for r in db_session.query(ApplicationRecord).filter(shelf)}
-    assert after == {"Anthropic"}
+    assert after == set()
     airbnb = db_session.query(ApplicationRecord).filter_by(company="Airbnb").one()
     assert airbnb.company_type == "Big Tech"

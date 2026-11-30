@@ -1,4 +1,4 @@
-"""Getro — Crypto/VC talent-network jobs via the free board-search API.
+"""Getro: Crypto/VC talent-network jobs via the free board-search API.
 
 Getro powers the "jobs" boards for many crypto funds and VC talent networks
 (Coinbase Ventures, the Blockchain Association, a16z portfolios, etc.). Each
@@ -21,6 +21,7 @@ one exists), so we synthesize a short description from seniority + skills.
 from __future__ import annotations
 
 import logging
+import re
 
 import requests
 
@@ -41,7 +42,7 @@ _PAGE_SIZE = 20  # API caps each page near 20 regardless of hitsPerPage
 _MAX_PAGES = 5  # 5 pages × 20 = 100 jobs per network ceiling
 
 # Seed crypto / VC talent-network collections confirmed to return HTTP 200.
-# (slug, network_id) — slug is informational, network_id drives the endpoint.
+# (slug, network_id): slug is informational, network_id drives the endpoint.
 _GETRO_NETWORKS: list[tuple[str, int]] = [
     ("coinbase", 1625),
     ("blockchain-association", 869),
@@ -95,6 +96,24 @@ def _cents_to_dollars(value: object) -> float | None:
         return None
 
 
+# Getro's organization.stage vocabulary (seen Nov 30 2026: seed, series_a,
+# series_c, series_c_plus, series_d, undisclosed, other). Only a named round is
+# a funding stage; "undisclosed" and "other" state nothing.
+_GETRO_ROUND = re.compile(r"^(?:(pre_seed)|(seed)|series_([a-g])(_plus)?)$")
+
+
+def _funding_stage_from_getro(stage: object) -> str:
+    """Getro stage code as a classifier-readable round, or "" when unstated."""
+    match = _GETRO_ROUND.match(str(stage or "").strip().casefold())
+    if not match:
+        return ""
+    if match.group(1):
+        return "Pre-Seed"
+    if match.group(2):
+        return "Seed"
+    return f"Series {match.group(3).upper()}{'+' if match.group(4) else ''}"
+
+
 def _normalize_job(job: dict) -> dict:
     """Map one Getro search job object to our standard scraper dict."""
     title = job.get("title") or ""
@@ -103,6 +122,7 @@ def _normalize_job(job: dict) -> dict:
     company = org.get("name") if isinstance(org, dict) else ""
     head_count = org.get("head_count") if isinstance(org, dict) else None
     company_size = str(head_count) if isinstance(head_count, int) and head_count > 0 else ""
+    funding_stage = _funding_stage_from_getro(org.get("stage") if isinstance(org, dict) else None)
 
     work_mode = (job.get("work_mode") or "").lower()
     is_remote = work_mode == "remote"
@@ -130,7 +150,7 @@ def _normalize_job(job: dict) -> dict:
     sal_min = _cents_to_dollars(job.get("compensation_amount_min_cents"))
     sal_max = _cents_to_dollars(job.get("compensation_amount_max_cents"))
 
-    return {
+    normalized = {
         "title": title,
         "company": company or "",
         "location": location,
@@ -143,6 +163,9 @@ def _normalize_job(job: dict) -> dict:
         "is_remote": is_remote,
         "company_size": company_size,
     }
+    if funding_stage:
+        normalized["funding_stage"] = funding_stage
+    return normalized
 
 
 @register_scraper(
@@ -151,7 +174,7 @@ def _normalize_job(job: dict) -> dict:
     url="https://getro.com",
     description="Crypto and venture-backed startup jobs via Getro talent-network boards",
     category="crypto",
-    # Opt-in like cryptojobslist — crypto-domain listings are noise for a
+    # Opt-in like cryptojobslist: crypto-domain listings are noise for a
     # non-crypto job search, so profiles enable it explicitly in config.
     enabled_by_default=False,
 )
@@ -167,7 +190,7 @@ def search_getro(
     Iterates each seed network's pages until ``max_results`` is satisfied or
     ``_MAX_PAGES`` is hit. Role matching uses :func:`_match_roles_crypto` so
     crypto/web3 titles ("Solidity Engineer", "ZK Researcher") pass even when
-    they don't word-match the user's normal target roles — these boards are
+    they don't word-match the user's normal target roles, since these boards are
     crypto-domain by construction.
     """
     logger.info("Fetching jobs from Getro talent-network boards...")

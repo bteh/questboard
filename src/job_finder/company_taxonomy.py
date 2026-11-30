@@ -6,7 +6,8 @@ from Ashby is still a crypto job.  This module keeps those concepts separate.
 
 Every observed career row receives deterministic ``industry_tags`` and
 ``ecosystem_tags``.  A small JSON catalog remembers company identity, tags,
-and official ATS boards learned from portfolio boards and aggregators.  The
+funding rounds, and official ATS boards learned from portfolio boards and
+aggregators.  The
 catalog is deliberately local and model-free; it grows from source evidence
 and remains useful on the next refresh even when discovery services are down.
 """
@@ -49,6 +50,13 @@ CRYPTO_SOURCES: frozenset[str] = frozenset({
     "getro",
     "consider",
 })
+
+# A portfolio board reports the round per organization, so it is company
+# evidence that may reach the company's other listings. Posting prose is not:
+# it often names a customer's or a fund's round.
+_FUNDING_EVIDENCE_SOURCES: frozenset[str] = frozenset({"getro", "getro_startups", "consider"})
+_FUNDING_EVIDENCE_CATEGORIES: frozenset[str] = frozenset({"vc", "startup"})
+_FUNDING_ROUND = re.compile(r"^(?:(pre[- ]?seed)|(seed)|series[ -]?([a-g])\+?)$", re.I)
 
 # High-confidence bootstrap identities.  The persistent catalog quickly grows
 # beyond this list from ecosystem feeds.  Keep the set conservative because
@@ -264,6 +272,43 @@ def is_known_crypto_company(company: str | None) -> bool:
     return "crypto" in _normalize_tags(entry.get("company_industry_tags"))
 
 
+def _funding_round_rank(stage: object) -> int | None:
+    """Order of a named round (pre-seed 0, seed 1, Series A 2 ...), else None."""
+    match = _FUNDING_ROUND.match(str(stage or "").strip())
+    if not match:
+        return None
+    if match.group(1):
+        return 0
+    if match.group(2):
+        return 1
+    return 2 + "abcdefg".index(match.group(3).casefold())
+
+
+def company_funding_stage(company: str | None) -> str | None:
+    """Latest round a portfolio board reported for this company, or None."""
+    entry = _catalog_entry(company)
+    stage = str((entry or {}).get("company_funding_stage") or "").strip()
+    return stage if _funding_round_rank(stage) is not None else None
+
+
+def _learn_funding_stage(
+    entry: dict[str, Any], job: dict, source: str, source_category: str | None,
+) -> None:
+    """Keep the latest round a VC or startup source states for the company."""
+    from_vc_board = (
+        source_category in _FUNDING_EVIDENCE_CATEGORIES or source in _FUNDING_EVIDENCE_SOURCES
+    )
+    if not from_vc_board:
+        return
+    stage = str(job.get("funding_stage") or "").strip()
+    rank = _funding_round_rank(stage)
+    if rank is None:
+        return
+    known = _funding_round_rank(entry.get("company_funding_stage"))
+    if known is None or rank > known:
+        entry["company_funding_stage"] = stage
+
+
 def _ecosystems_in(text: str) -> set[str]:
     return {
         ecosystem
@@ -404,6 +449,7 @@ def observe_jobs(jobs: Iterable[dict], *, source_category: str | None = None) ->
                 prior_company_ecosystems.update(ecosystems)
             entry["company_industry_tags"] = sorted(prior_company_industries)
             entry["company_ecosystem_tags"] = sorted(prior_company_ecosystems)
+            _learn_funding_stage(entry, job, source, source_category)
             # Remove v1 fields, which mixed job evidence with company identity.
             entry.pop("industry_tags", None)
             entry.pop("ecosystem_tags", None)

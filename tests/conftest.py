@@ -79,3 +79,17 @@ def _no_live_board_name_probes(request, tmp_path, monkeypatch):
     if request.module.__name__.rsplit(".", 1)[-1] != "test_board_probe":
         monkeypatch.setattr(_board_probe, "probe_status", lambda host: lambda slug: None)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _isolated_company_catalog(tmp_path, monkeypatch):
+    """Each test starts with an empty company catalog.
+
+    The catalog path is fixed at import, so without this every test shared one
+    file, and a funding stage one test's Getro rows taught the catalog could
+    reach another test's rows through fill_funding_from_text.
+    """
+    from job_finder import company_taxonomy
+
+    monkeypatch.setattr(company_taxonomy, "_CACHE_PATH", tmp_path / "company_catalog.json")
+    monkeypatch.setattr(company_taxonomy, "_CATALOG_CACHE_PATH", "")

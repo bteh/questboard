@@ -567,3 +567,22 @@ running the scraper in isolation against the live site.
 - A source that throttles or breaks shows up in
   `GET /api/v1/scrapers/health`; that is the first place to look when a
   kind runs thin.
+
+## VC fund boards and the funding stage (2026-11-30)
+
+- `getro_startups` now searches six fund collections beside Community
+  (8870) and Techstars (89): Thrive 2105, General Catalyst 222, Khosla
+  257, Insight 246, Upfront 184 and Bonfire 790 (the last two LA-heavy).
+  None of their jobs appear in Community. Live check: Thrive, General
+  Catalyst and Khosla each returned 22 to 24 data-engineering titles in
+  the first 40 results.
+- Fund boards stop at two pages per query (about 70 extra requests per
+  refresh instead of about 150). Community and Techstars keep four.
+- Getro reports a stage per organization. A named round (seed,
+  series_a, series_c_plus) becomes `funding_stage` ("Seed", "Series A",
+  "Series C+"); undisclosed, other and blank state nothing.
+- That round is company evidence. When a VC or startup source states it,
+  the company catalog keeps the latest round, and the company's other
+  listings (its own Ashby or Greenhouse board) borrow it when they state
+  none themselves. A round the row states always wins, and curated
+  known-list companies (Anduril, Stripe) never borrow one.
