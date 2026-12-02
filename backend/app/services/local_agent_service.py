@@ -1682,6 +1682,13 @@ def _search_work_uncached(
             item["freshness_basis"] = freshness_bases.get(row.id)
         else:
             item["freshness"]["basis"] = freshness_bases.get(row.id)
+            # Only a real note rides along, like employment_type: a key on
+            # every row would eat the tool-result budget.
+            pay_note = application_service.stated_pay_note(
+                row, effective_floor, effective_currency or None
+            )
+            if pay_note:
+                item["pay_note"] = pay_note
         item["assistant_review"] = {
             "state": "current" if review["current"] else "needs_review",
             "reason": review["reason"],

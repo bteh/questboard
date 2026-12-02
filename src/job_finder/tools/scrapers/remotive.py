@@ -52,7 +52,7 @@ def search_remotive(
             "location": job.get("candidate_required_location", "Worldwide"),
             "url": job.get("url", ""),
             "source": "remotive",
-            "description": _strip_html(job.get("description", ""))[:3000],
+            "description": _strip_html(job.get("description", "")),
             "salary_min": sal_min,
             "salary_max": sal_max,
             "date_posted": job.get("publication_date", ""),

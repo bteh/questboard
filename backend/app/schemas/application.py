@@ -127,6 +127,9 @@ class ApplicationResponse(ApplicationBase):
     # Why the board kept this row: posted | updated | listed | verified_open.
     # Anything but "posted" means older, still open. None on an unknown date.
     freshness_basis: str | None = None
+    # "$200k near top of range" when the saved floor sits above the stated
+    # range's midpoint (job_finder.pay_floor). Set by the Find Work board only.
+    pay_note: str = ""
     user_feedback: str = ""
     feedback_notes: str = ""
     # Tags the run that last surfaced this job (overwritten on each rediscovery).

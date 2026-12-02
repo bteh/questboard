@@ -3,7 +3,7 @@
 The board UI lets the user type a pay floor ("150k"). The filter must mirror
 job_finder.pipeline._job_salary_passes, the same semantics the search-time
 salary filter (test_salary_filter_parsed.py) exercises: prefer the annualized
-columns, use the range midpoint when both ends are stated, and keep rows with
+columns, pass a range whose top reaches the floor, and keep rows with
 no salary data at all.
 """
 
@@ -122,15 +122,16 @@ def test_floor_drops_stated_pay_below_it(api_client) -> None:
     }
 
 
-def test_floor_uses_midpoint_of_stated_range(api_client) -> None:
+def test_floor_passes_when_the_stated_range_reaches_it(api_client) -> None:
     client, jf_db = api_client
     _seed(jf_db)
 
-    # 160k to 190k has a midpoint of 175k: in at 175k, out at 176k.
-    resp = client.get("/api/v1/applications", params={"salary_min": 175000})
+    # Owner ruling Dec 2 2026 ("range"): a floor inside the stated range
+    # passes. 160k to 190k reaches 190k: in at 190k, out at 191k.
+    resp = client.get("/api/v1/applications", params={"salary_min": 190000})
     assert "Above the floor" in _titles(resp.json())
 
-    resp = client.get("/api/v1/applications", params={"salary_min": 176000})
+    resp = client.get("/api/v1/applications", params={"salary_min": 191000})
     assert "Above the floor" not in _titles(resp.json())
 
 

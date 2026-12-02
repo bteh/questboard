@@ -67,7 +67,7 @@ def search_arbeitnow(
                 "location": job.get("location", "Remote" if is_remote else ""),
                 "url": job.get("url", ""),
                 "source": "arbeitnow",
-                "description": description[:3000],
+                "description": description,
                 "salary_min": None,
                 "salary_max": None,
                 "date_posted": job.get("created_at", ""),

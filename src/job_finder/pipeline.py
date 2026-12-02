@@ -62,6 +62,7 @@ from job_finder.scoring.score_cache import load_cached as load_cached_ai_score
 from job_finder.scoring.score_cache import save_cached as save_cached_ai_score
 from job_finder.entry_level import demands_senior_years, is_entry_level
 from job_finder.employment import employment_type_for_job
+from job_finder.pay_floor import range_reaches_floor
 from job_finder.staffing import STAFFING_AGENCY_NAMES, excluded_as_staffing, is_staffing_agency
 from job_finder.tools.job_search_tool import search_jobs
 from job_finder.tools.resume_parser_tool import find_resume, parse_resume
@@ -1302,11 +1303,12 @@ def _job_salary_passes(
 ) -> bool:
     """Return True if the job's salary meets the hard floor, or is unknown.
 
-    Uses the midpoint of the salary range when both min and max are known,
-    otherwise uses salary_max. Jobs with no salary data always pass —
-    filtering them out would remove most listings. Raw values are annualized
-    first (via salary_period, or the obviously-hourly heuristic) so an
-    hourly role is never compared raw against the annual floor. When a user's
+    A stated range passes when its top reaches the floor (owner ruling Dec 2
+    2026, job_finder.pay_floor); a single stated bound is compared directly.
+    Jobs with no salary data always pass, since filtering them out would
+    remove most listings. Raw values are annualized first (via salary_period,
+    or the obviously-hourly heuristic) so an hourly role is never compared
+    raw against the annual floor. When a user's
     target currency is known, a missing or different listing currency is also
     kept: unlike-currency numbers are not comparable without an explicit FX
     policy, and silently treating them as dollars would make the filter lie.
@@ -1332,21 +1334,7 @@ def _job_salary_passes(
     if _sal_min is None:
         _sal_min = _annualize_raw_salary(job.get("salary_min"), period)
 
-    # No salary data → let it through
-    if _sal_max is None and _sal_min is None:
-        return True
-
-    # Both min and max → use midpoint
-    if _sal_min is not None and _sal_max is not None:
-        midpoint = (_sal_min + _sal_max) / 2
-        return midpoint >= hard_floor
-
-    # Only max known → check max directly
-    if _sal_max is not None:
-        return _sal_max >= hard_floor
-
-    # Only min known → check min directly
-    return _sal_min >= hard_floor
+    return range_reaches_floor(_sal_min, _sal_max, hard_floor)
 
 
 # Filter-strictness presets. Each preset is a complete default; user-supplied

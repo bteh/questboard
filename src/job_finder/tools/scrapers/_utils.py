@@ -453,12 +453,14 @@ _SAL_ANNUAL_MAX = 2_000_000.0
 _SAL_HOURLY_MIN = 7.0
 _SAL_HOURLY_MAX = 500.0
 
-# How much of a posting the salary scan reads, split across both ends. A stated
-# band sits either in a comp block up top or in the legally-required paragraph
-# at the bottom; the middle is duties. The head keeps the larger share so a
-# posting that leads with its range still wins.
-_SAL_SCAN_CHARS = 6000
-_SAL_SCAN_HEAD_CHARS = 4000
+# How much of a posting the salary scan reads, split across both ends when the
+# text is longer. Sized so a whole real posting is read: the old 6,000 window
+# (4,000 head + 2,000 tail) skipped the middle, and SpaceX's band sat at 5,193
+# of 7,234 characters, ahead of 2,000 characters of benefits and EEO copy.
+# In a live sample of 25 Greenhouse rows saved without pay, 7 stated their band
+# in that gap (Anthropic, GitLab, Natera). The cap only bounds huge pages.
+_SAL_SCAN_CHARS = 20_000
+_SAL_SCAN_HEAD_CHARS = 14_000
 
 
 def _sal_value(num_str: str, has_k: bool, *, other_has_k: bool = False) -> float:
@@ -594,8 +596,7 @@ def extract_salary_range(text: str | None) -> ExtractedSalary:
     # Cap the scan for cost, but read BOTH ends. Salary lines live near the top
     # or the bottom, and only the top was ever read: a real Disney posting ran
     # 8,006 characters with its hiring range at 7,391, so the board said
-    # "REWARD not stated" for a job that states its band. The middle is duties
-    # and mission copy, which is where the false positives live anyway.
+    # "REWARD not stated" for a job that states its band.
     if len(text) > _SAL_SCAN_CHARS:
         head = text[:_SAL_SCAN_HEAD_CHARS]
         tail = text[-(_SAL_SCAN_CHARS - _SAL_SCAN_HEAD_CHARS):]
@@ -665,11 +666,35 @@ def _annualized_or_none(value: float | None, period: str | None) -> float | None
     return value
 
 
+# What a stored row keeps of a posting. Pay is parsed from the full text
+# before this cap applies: SpaceX (Dec 2 2026) states its band near the end
+# of a long Greenhouse posting, and a cap applied first hid it.
+DESCRIPTION_STORE_CHARS = 3000
+
+
+def cap_description(job: object) -> None:
+    """Cap ``job["description"]`` at DESCRIPTION_STORE_CHARS (mutates).
+
+    Longer text moves to ``description_full``, which only feeds the pay
+    parse in :func:`finalize_scraper_jobs`; that step pops it, so it never
+    reaches the database, REST, or MCP.
+    """
+    if not isinstance(job, dict):
+        return
+    text = job.get("description")
+    if isinstance(text, str) and len(text) > DESCRIPTION_STORE_CHARS:
+        if not job.get("description_full"):
+            job["description_full"] = text
+        job["description"] = text[:DESCRIPTION_STORE_CHARS]
+
+
 def finalize_scraper_jobs(jobs: list[dict]) -> list[dict]:
     """Shared post-processing for scraper job dicts (mutates in place).
 
     Guarantees the cross-agent contract fields on every job:
 
+    - ``description``: capped at DESCRIPTION_STORE_CHARS on every row. Pay is
+      parsed from the full text first, and ``description_full`` is dropped.
     - ``date_confidence``: 'exact' | 'fuzzy' | 'missing'. Scraper-stamped
       values win; otherwise derived from ``date_posted`` (parseable date ->
       'exact', absent/unparseable -> 'missing').
@@ -688,6 +713,8 @@ def finalize_scraper_jobs(jobs: list[dict]) -> list[dict]:
     for job in jobs:
         if not isinstance(job, dict):
             continue
+        cap_description(job)
+        full_text = str(job.pop("description_full", None) or job.get("description") or "")
         if "date_confidence" not in job:
             job["date_confidence"] = date_confidence_for(job.get("date_posted"))
         if job.get("salary_min") is not None or job.get("salary_max") is not None:
@@ -714,13 +741,10 @@ def finalize_scraper_jobs(jobs: list[dict]) -> list[dict]:
                 # become a promised pay figure.
                 job["salary_source"] = None
             else:
-                # `description_full` is set by callers that had to truncate the
-                # stored text (the LinkedIn backfill). Pay usually sits at the
-                # bottom of a long posting, so parsing the excerpt would let a
-                # storage cap decide which jobs have pay.
-                extracted = extract_salary_range(
-                    job.get("description_full") or job.get("description") or ""
-                )
+                # Pay usually sits at the bottom of a long posting, so parsing
+                # the stored excerpt would let a storage cap decide which jobs
+                # have pay.
+                extracted = extract_salary_range(full_text)
                 if extracted.salary_min is not None or extracted.salary_max is not None:
                     # RAW values + period; annualized figures go in the
                     # dedicated fields (never fabricated into salary_min/max).
@@ -828,12 +852,15 @@ def _strip_html(html: str) -> str:
     stripping before unescaping left the markup visible as literal
     ``<div class="content-intro">`` text. A second unescape catches
     double-encoded entities revealed by the first pass.
+
+    Returns the whole text. The storage cap is :func:`cap_description`, run
+    by finalize_scraper_jobs after the pay parse has read everything.
     """
     text = unescape(html)
     text = re.sub(r"<[^>]+>", " ", text)
     text = unescape(text)
     text = re.sub(r"\s+", " ", text)
-    return text.strip()[:3000]
+    return text.strip()
 
 
 _COMPANY_NAME_CORRECTIONS: dict[str, str] = {

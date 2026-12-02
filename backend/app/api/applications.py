@@ -695,10 +695,13 @@ def list_profile_work(
     )
     # Fast offline skill-coverage hint on every row (instant, no LLM).
     skill_terms = local_agent_service.clean_terms(preferences.get("keywords"))
+    pay_floor = payload["filters_applied"].get("effective_compensation_floor")
+    pay_currency = payload["filters_applied"].get("compensation_currency")
     page_items: list[ApplicationResponse] = []
     for record in page_records:
         resp = _to_response(record)
         resp.freshness_basis = freshness_bases.get(record.id)
+        resp.pay_note = application_service.stated_pay_note(record, pay_floor, pay_currency)
         if not fit_states[record.id]["current"]:
             # A resume, preference, or posting change invalidates the old
             # judgment immediately; the next incremental run will replace it.

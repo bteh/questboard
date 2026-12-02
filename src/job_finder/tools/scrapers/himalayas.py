@@ -60,7 +60,7 @@ def search_himalayas(
                 "location": location,
                 "url": job.get("applicationLink", ""),
                 "source": "himalayas",
-                "description": _strip_html(job.get("description", ""))[:3000],
+                "description": _strip_html(job.get("description", "")),
                 "salary_min": float(sal_min) if sal_min else None,
                 "salary_max": float(sal_max) if sal_max else None,
                 "date_posted": job.get("pubDate", ""),

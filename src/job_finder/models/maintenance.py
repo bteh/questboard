@@ -68,6 +68,7 @@ from sqlalchemy import create_engine, inspect, text
 
 from job_finder.dedup import cluster_jobs, is_protected_status, richness_key
 from job_finder.tools.scrapers._utils import (
+    DESCRIPTION_STORE_CHARS,
     _annualized_or_none,
     _strip_html,
     extract_salary_range,
@@ -89,7 +90,7 @@ def _looks_dirty(description: str) -> bool:
     Two signals, both taken from the cleaner's own primitives: a literal
     HTML tag, or text that ``html.unescape`` would change (a real character
     reference; made-up patterns like "&Conditions;" don't count). The gate
-    is deliberate: _strip_html also collapses whitespace and truncates, and
+    is deliberate: _reclean also collapses whitespace and truncates, and
     rows from sources that never used it keep newlines on purpose. Only
     markup damage triggers a rewrite, so clean rows round-trip byte-identical.
     """
@@ -102,11 +103,13 @@ def _reclean(description: str) -> str:
     """Apply the scrapers' cleaner until it stops changing the text.
 
     Double-encoded entities can reveal new markup after one pass; looping to
-    a fixed point makes the stored value stable under future re-runs. The cap
-    is defensive, real content settles in one or two passes.
+    a fixed point makes the stored value stable under future re-runs. The loop
+    cap is defensive, real content settles in one or two passes. The result is
+    written straight back to the row, so it keeps the stored-length cap that
+    _strip_html no longer applies.
     """
     for _ in range(4):
-        cleaned = _strip_html(description)
+        cleaned = _strip_html(description)[:DESCRIPTION_STORE_CHARS]
         if cleaned == description:
             break
         description = cleaned
@@ -747,11 +750,11 @@ DESCRIPTION_REFETCH_LIMIT = 50
 _REFETCH_SOURCES = ("linkedin", "builtin")
 
 
-# What we store per row. The parser reads the FULL page first: LinkedIn puts
-# the hiring range last, after the duties, so a cap applied before extraction
-# silently decides which jobs have pay. The real Disney row stored 3,000
-# characters of responsibilities and not one dollar figure that way.
-DESCRIPTION_STORE_CHARS = 3000
+# Refetched bodies store DESCRIPTION_STORE_CHARS (the scrapers' cap). The
+# parser reads the FULL page first: LinkedIn puts the hiring range last, after
+# the duties, so a cap applied before extraction silently decides which jobs
+# have pay. The real Disney row stored 3,000 characters of responsibilities
+# and not one dollar figure that way.
 
 
 def _fetch_linkedin_description(url: str) -> str:
@@ -1016,6 +1019,22 @@ def run_startup_repairs(engine) -> None:
     except Exception:
         logger.warning(
             "employment type repair failed; will retry next launch", exc_info=True
+        )
+    try:
+        from job_finder.models.hybrid_policy_repair import (
+            HYBRID_POLICY_REPAIR_VERSION,
+            repair_hybrid_policy,
+        )
+
+        relabelled = repair_hybrid_policy(engine)
+        if relabelled:
+            logger.info(
+                "hybrid policy repair v%d: relabelled %d remote row(s) hybrid",
+                HYBRID_POLICY_REPAIR_VERSION, relabelled,
+            )
+    except Exception:
+        logger.warning(
+            "hybrid policy repair failed; will retry next launch", exc_info=True
         )
     try:
         from job_finder.models.remote_flag_repair import (

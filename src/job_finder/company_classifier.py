@@ -827,6 +827,44 @@ _EXPLICIT_REMOTE_DESC_RE = re.compile(
 )
 
 
+# Motivating case: Berkshire Hathaway Homestate's Built In posting (Dec 2
+# 2026) carries jobLocationType TELECOMMUTE, but its description offers a
+# "Work From Home Program (up to 2 days per week upon eligibility)" at Bay
+# Area offices. A remote flag is too coarse to beat a stated cap on home days.
+# Counts stop at four: "up to 5 days" caps nothing.
+_WFH_DAY_COUNT = r"(?:[1-4]|one|two|three|four)"
+_WFH_DAYS_PER_WEEK = _WFH_DAY_COUNT + r"\s+days?\s*(?:(?:per|a|each|every)\s+|/\s*)week"
+_CAPPED_WFH_DAYS_RE = re.compile(
+    r"(?:"
+    r"\b(?:work(?:ing)?[\s-]+from[\s-]+home|wfh|telework(?:ing)?|work(?:ing)?\s+remotely)\b"
+    r"[^.\n]{0,40}?\bup\s+to\s+" + _WFH_DAYS_PER_WEEK +
+    r"|\bup\s+to\s+" + _WFH_DAYS_PER_WEEK +
+    r"\s+(?:of\s+)?(?:remote(?:ly)?|from\s+home|wfh|telework(?:ing)?)\b"
+    r")",
+    re.IGNORECASE,
+)
+# "#LI-Hybrid / #LI-Remote" means the employer allows either, so only a lone
+# hybrid tag counts as policy.
+_LI_HYBRID_TAG_RE = re.compile(r"#li-hybrid\b", re.IGNORECASE)
+_LI_REMOTE_TAG_RE = re.compile(r"#li-remote\b", re.IGNORECASE)
+
+
+def states_hybrid_policy(description: str) -> bool:
+    """True when the posting states a hybrid policy that outranks any remote flag.
+
+    Deliberately narrow. Treating a board's remote flag as a soft hint was
+    checked against stored Built In rows and flipped many that are truly
+    remote, so only capped work-from-home days or a lone #LI-Hybrid tag count.
+    Scans the whole text because both usually sit in the closing benefits
+    and tag lines.
+    """
+    if not description:
+        return False
+    if _CAPPED_WFH_DAYS_RE.search(description):
+        return True
+    return bool(_LI_HYBRID_TAG_RE.search(description)) and not _LI_REMOTE_TAG_RE.search(description)
+
+
 def classify_work_type(
     location: str,
     description: str = "",
@@ -849,7 +887,8 @@ def classify_work_type(
     definitive ATS-reported flag (e.g. Ashby's ``isRemote``, Lever's
     ``workplaceType``) rather than board-metadata guesswork — the
     text-heuristic downgrade is skipped for those jobs. Explicit hybrid/
-    onsite keywords in the location string still win.
+    onsite keywords in the location string still win, and so does a hybrid
+    policy stated in the description (:func:`states_hybrid_policy`).
 
     Returns
     -------
@@ -908,7 +947,7 @@ def classify_work_type(
     if has_onsite:
         return "onsite"
     if has_remote:
-        return "remote"
+        return "hybrid" if states_hybrid_policy(description) else "remote"
 
     return "onsite"
 
