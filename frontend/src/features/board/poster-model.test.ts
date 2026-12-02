@@ -82,6 +82,16 @@ describe('the poster model', () => {
     expect(posterModelFor(app({ vertical: 'lens', employment_type: 'contract' }), 'x').tags).toEqual([]);
   });
 
+  it('tags a career card whose pay floor sits near the top of the range, after contract terms', () => {
+    const tags = (overrides: Partial<ApplicationResponse>) =>
+      posterModelFor(app({ vertical: 'career', ...overrides }), 'Indeed').tags;
+    expect(tags({ pay_note: '$200k near top of range' })).toEqual(['$200k near top of range']);
+    expect(tags({ employment_type: 'contract', pay_note: '$200k near top of range' }))
+      .toEqual(['contract', '$200k near top of range']);
+    expect(tags({ pay_note: '' })).toEqual([]);
+    expect(posterModelFor(app({ vertical: 'lens', pay_note: '$200k near top of range' }), 'x').tags).toEqual([]);
+  });
+
   it('a quest keeps a work type only when it adds something the meta lacks', () => {
     expect(posterModelFor(app({ vertical: 'camera', is_remote: true, work_type: 'remote' }), 'x').tags).toEqual([]);
     expect(posterModelFor(app({ vertical: 'lens', work_type: 'hybrid' }), 'x').tags).toEqual(['hybrid']);

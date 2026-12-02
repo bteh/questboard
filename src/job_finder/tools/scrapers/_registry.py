@@ -351,7 +351,12 @@ def run_scrapers(
         # so a validator that suddenly rejects everything is as visible
         # in the run log as a source that broke.
         from job_finder.row_contract import validate_rows
+        from job_finder.tools.scrapers._utils import cap_description
 
+        # Discovery below reads the same excerpt the row will store; the
+        # full text rides along only for finalize_scraper_jobs' pay parse.
+        for job in jobs or []:
+            cap_description(job)
         jobs, rejected = validate_rows(jobs or [], meta)
         if rejected:
             outcome["rows_invalid"] = len(rejected)

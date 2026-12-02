@@ -93,7 +93,7 @@ def _fetch_company_jobs(
         if not matched:
             continue
 
-        description = (job.get("descriptionPlain", "") or "")[:3000]
+        description = job.get("descriptionPlain", "") or ""
         # `or ""` rather than a get() default: Ashby sends these keys present
         # and null on a large share of postings, and a default only applies to
         # an absent key. None.lower() took the whole company's board down.

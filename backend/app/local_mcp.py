@@ -277,6 +277,9 @@ def search_work(
     contract_only=True keeps only those rows; staffing-agency contract
     roles stay in either way. A
     contract's hourly pay is annualized at 2,080 hours against the floor.
+    A stated range passes the floor when its top reaches it; a row whose
+    floor sits above the range's midpoint carries pay_note ("$200k near top
+    of range").
     """
 
     with _database_session() as db:

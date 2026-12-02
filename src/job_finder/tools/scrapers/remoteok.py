@@ -70,7 +70,7 @@ def search_remoteok(
             "location": location or "Remote",
             "url": url,
             "source": "remoteok",
-            "description": _strip_html(desc)[:3000],
+            "description": _strip_html(desc),
             "salary_min": sal_min,
             "salary_max": sal_max,
             "date_posted": item.get("date", ""),

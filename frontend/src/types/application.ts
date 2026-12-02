@@ -157,6 +157,8 @@ export interface ApplicationResponse extends ApplicationBase {
   agent_fit?: AgentFit | null;
   /** Fast offline skill-coverage hint, present on the browse board instantly. */
   local_fit?: LocalFit | null;
+  /** "$200k near top of range" when the saved floor sits above the range midpoint; Find Work board only. */
+  pay_note?: string;
   match_reasons?: MatchReason[];
   score_reasoning: string;
   key_strengths: string[];

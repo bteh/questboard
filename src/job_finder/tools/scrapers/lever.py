@@ -109,7 +109,6 @@ def _fetch_company_postings(
         desc_plain = posting.get("descriptionPlain", "")
         if not desc_plain:
             desc_plain = _strip_html(posting.get("description", ""))
-        desc_plain = desc_plain[:3000]
 
         # Lever's postings API returns createdAt as epoch ms — the pipeline's
         # _parse_posted_date handles it, so stale jobs no longer bypass the

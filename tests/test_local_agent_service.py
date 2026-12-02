@@ -258,7 +258,8 @@ def test_work_search_treats_saved_salary_as_a_hard_floor(local_agent_db) -> None
                 is_remote=True,
                 work_type="remote",
                 salary_min_annualized=160_000,
-                salary_max_annualized=200_000,
+                # owner ruling Dec 2 2026 (range): the top must miss the floor; a flexed floor (161.5k) would still pass it
+                salary_max_annualized=185_000,
                 salary_currency="USD",
                 salary_period="annual",
                 job_url="https://near-floor.example/jobs/data",
@@ -305,6 +306,56 @@ def test_work_search_treats_saved_salary_as_a_hard_floor(local_agent_db) -> None
     assert payload["filters_applied"]["effective_compensation_floor"] == 190_000
     assert payload["filters_applied"]["salary_flex"] == 1.0
     assert payload["filters_applied"]["compensation_currency"] == "USD"
+
+
+def test_work_search_notes_a_floor_near_the_top_of_the_range_only_when_stated(local_agent_db) -> None:
+    """Owner ruling Dec 2 2026 (range): Berkshire's $174k-$222k reaches a
+    $200k floor and says so; a range already over the floor carries no key,
+    so a full page stays inside the MCP result budget."""
+    from app.models.workspace import WorkspacePreferences
+    from app.services import local_agent_service
+    from job_finder.models.database import ApplicationRecord
+
+    preferences = (
+        local_agent_db.query(WorkspacePreferences)
+        .filter(WorkspacePreferences.workspace_id == "configured")
+        .one()
+    )
+    preferences.min_base = 200_000
+    now = datetime.now(timezone.utc)
+    for company, low, high in (("Berkshire", 174_000, 222_000), ("Webflow", 212_500, 255_000)):
+        local_agent_db.add(
+            ApplicationRecord(
+                job_title="Senior Data Engineer",
+                company=company,
+                location="Remote, United States",
+                remote_scope="us",
+                is_remote=True,
+                work_type="remote",
+                salary_min_annualized=low,
+                salary_max_annualized=high,
+                salary_currency="USD",
+                salary_period="annual",
+                job_url=f"https://{company.lower()}.example/jobs/data",
+                source="Greenhouse",
+                description="Build production data platforms and pipelines.",
+                vertical="career",
+                date_posted=now.isoformat(),
+                date_confidence="exact",
+                date_found=now,
+            )
+        )
+    local_agent_db.commit()
+
+    payload = local_agent_service.search_work(
+        local_agent_db,
+        queries=["Senior Data Engineer"],
+        page_size=20,
+    )
+
+    rows = {row["organization"]: row for row in payload["results"]}
+    assert rows["Berkshire"]["pay_note"] == "$200k near top of range"
+    assert "pay_note" not in rows["Webflow"]
 
 
 def test_role_family_match_rejects_conflicting_occupations() -> None:

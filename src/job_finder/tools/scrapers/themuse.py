@@ -87,7 +87,7 @@ def search_themuse(
                 "location": location,
                 "url": url,
                 "source": "themuse",
-                "description": description[:3000],
+                "description": description,
                 "salary_min": None,
                 "salary_max": None,
                 "date_posted": job.get("publication_date", ""),

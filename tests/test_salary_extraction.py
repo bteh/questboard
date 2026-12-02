@@ -21,6 +21,7 @@ if SRC_PATH not in sys.path:
     sys.path.insert(0, SRC_PATH)
 
 from job_finder.tools.scrapers._utils import (  # noqa: E402
+    _SAL_SCAN_CHARS,
     extract_salary_range,
     finalize_scraper_jobs,
 )
@@ -237,9 +238,10 @@ def test_the_head_still_wins_when_both_ends_state_the_same_form():
     """
     text = (
         "Compensation: $140,000 to $170,000 per year. "
-        + ("Filler about the team and the mission. " * 200)
+        + ("Filler about the team and the mission. " * 600)
         + "The hiring range for this position is $200,000 to $250,000."
     )
+    assert len(text) > _SAL_SCAN_CHARS, "both ends must come from separate slices"
     result = extract_salary_range(text)
     assert (result.salary_min, result.salary_max) == (140000.0, 170000.0)
 
@@ -248,7 +250,8 @@ def test_the_seam_between_head_and_tail_invents_nothing():
     """Stitching two slices must not let a number from the top pair with one
     from the bottom into a range that appears nowhere in the posting."""
     text = (
-        "Our team of $150,000 " + ("filler text goes here. " * 300) + " to $900,000 ARR."
+        "Our team of $150,000 " + ("filler text goes here. " * 1000) + " to $900,000 ARR."
     )
+    assert len(text) > _SAL_SCAN_CHARS, "the text has to be stitched to test the seam"
     result = extract_salary_range(text)
     assert (result.salary_min, result.salary_max) == (None, None)

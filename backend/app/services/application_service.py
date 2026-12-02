@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from job_finder.models.database import APPLICATION_VERTICALS, scoped_applications
 from job_finder.place_areas import WORD_EXCLUDES, Area, area_for
 from job_finder.employment import CONTRACT_TYPES
+from job_finder.pay_floor import pay_floor_note
 from job_finder.staffing import staffing_exclusion_condition
 from job_finder.title_aliases import TITLE_ABBREVIATIONS, abbreviations_for
 from app.models.application import ApplicationRecord
@@ -210,9 +211,11 @@ def stated_pay_filter(
 ):
     """The annual pay floor/ceiling as one condition, or None when unset.
 
-    Mirrors job_finder.pipeline._job_salary_passes: use the range midpoint
-    when both ends are stated, the one stated bound otherwise, and KEEP rows
-    with no salary data (dropping them would hide most listings, and "no pay
+    Mirrors job_finder.pipeline._job_salary_passes for the floor: a stated
+    range passes when its top reaches it (job_finder.pay_floor, owner ruling
+    Dec 2 2026), a lone stated bound is compared directly. The ceiling uses
+    the range midpoint when both ends are stated. Both KEEP rows with no
+    salary data (dropping them would hide most listings, and "no pay
     stated" is neither "below the floor" nor "above the ceiling"). Per-gig
     "session" pay is kept without comparison, like no-stated-pay.
     A row that NAMES a different currency is kept as not-comparable:
@@ -227,19 +230,23 @@ def stated_pay_filter(
     if salary_min is None and salary_max is None:
         return None
     lo, hi = _annual_pay_bounds(model)
-
-    def bounds_pass(check):
-        return or_(
-            and_(lo.isnot(None), hi.isnot(None), check((lo + hi) / 2)),
-            and_(lo.is_(None), hi.isnot(None), check(hi)),
-            and_(lo.isnot(None), hi.is_(None), check(lo)),
-        )
-
     checks = []
     if salary_min is not None:
-        checks.append(bounds_pass(lambda value: value >= salary_min))
+        # SQL twin of job_finder.pay_floor.range_reaches_floor
+        checks.append(
+            or_(
+                and_(hi.isnot(None), hi >= salary_min),
+                and_(hi.is_(None), lo.isnot(None), lo >= salary_min),
+            )
+        )
     if salary_max is not None:
-        checks.append(bounds_pass(lambda value: value <= salary_max))
+        checks.append(
+            or_(
+                and_(lo.isnot(None), hi.isnot(None), (lo + hi) / 2 <= salary_max),
+                and_(lo.is_(None), hi.isnot(None), hi <= salary_max),
+                and_(lo.isnot(None), hi.is_(None), lo <= salary_max),
+            )
+        )
     keep_without_comparison = []
     target_currency = (salary_currency or "").strip().upper()
     if target_currency:
@@ -257,29 +264,27 @@ def stated_pay_filter(
     )
 
 
-def stated_pay_within_ceiling(
+def comparable_annual_pay(
     record,
-    ceiling: float | None,
     salary_currency: str | None = None,
-) -> bool:
-    """Python mirror of stated_pay_filter's ceiling, for rows a service
-    already fetched (the work lane's roles view orders in Python). Keep the
-    two in sync: no stated pay and per-gig session pay always pass; only a
-    STATED different currency skips the comparison, a blank one compares."""
-    if ceiling is None:
-        return True
+) -> tuple[float | None, float | None]:
+    """A fetched row's annual (lo, hi) pay, or (None, None) when
+    stated_pay_filter keeps it without comparison: an aggregator estimate,
+    per-gig session pay, or a STATED currency other than the target (a blank
+    one compares). Python twin of _annual_pay_bounds plus those exemptions;
+    keep the two in sync."""
     if (
         str(getattr(record, "salary_source", "") or "").strip().lower()
         == "source_estimate"
     ):
-        return True
+        return None, None
     target_currency = (salary_currency or "").strip().upper()
     listing_currency = str(getattr(record, "salary_currency", "") or "").strip().upper()
     if target_currency and listing_currency and listing_currency != target_currency:
-        return True
+        return None, None
     period = (getattr(record, "salary_period", "") or "").lower()
     if period == _SESSION_PERIOD:
-        return True
+        return None, None
     mult = _PERIOD_TO_ANNUAL.get(period, 1)
 
     def annual(annualized, raw):
@@ -289,6 +294,29 @@ def stated_pay_within_ceiling(
 
     lo = annual(getattr(record, "salary_min_annualized", None), record.salary_min)
     hi = annual(getattr(record, "salary_max_annualized", None), record.salary_max)
+    return lo, hi
+
+
+def stated_pay_note(
+    record,
+    floor: float | None,
+    salary_currency: str | None = None,
+) -> str:
+    """The card's "$200k near top of range" note for a fetched row, or ""."""
+    lo, hi = comparable_annual_pay(record, salary_currency)
+    return pay_floor_note(lo, hi, floor)
+
+
+def stated_pay_within_ceiling(
+    record,
+    ceiling: float | None,
+    salary_currency: str | None = None,
+) -> bool:
+    """Python mirror of stated_pay_filter's ceiling, for rows a service
+    already fetched (the work lane's roles view orders in Python)."""
+    if ceiling is None:
+        return True
+    lo, hi = comparable_annual_pay(record, salary_currency)
     if lo is None and hi is None:
         return True
     if lo is not None and hi is not None:

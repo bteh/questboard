@@ -140,7 +140,7 @@ def search_hn_hiring(
                 "location": location or "Not specified",
                 "url": job_url,
                 "source": "hackernews",
-                "description": plain[:3000],
+                "description": plain,
                 "salary_min": None,
                 "salary_max": None,
                 "date_posted": comment.get("created_at", ""),

@@ -858,6 +858,28 @@ def _newer_source_update(incoming: str | None, stored: str | None) -> bool:
     return old is None or new > old
 
 
+_PAY_FIELDS = (
+    "salary_min", "salary_max", "salary_currency", "salary_period",
+    "salary_min_annualized", "salary_max_annualized", "salary_source",
+)
+
+
+def _fill_missing_pay(record: ApplicationRecord, pay: dict[str, object]) -> bool:
+    """Give a row that states no pay the incoming pay, every field together.
+
+    A row with either bound keeps all of its pay fields: one listing's
+    period, currency, annualized figure, or source must never pair with
+    another listing's numbers. Returns True when the row was filled.
+    """
+    if record.salary_min or record.salary_max:
+        return False
+    if not (pay.get("salary_min") or pay.get("salary_max")):
+        return False
+    for field in _PAY_FIELDS:
+        setattr(record, field, pay.get(field))
+    return True
+
+
 def known_job_urls(
     urls: Iterable[str],
     *,
@@ -1013,6 +1035,15 @@ def save_application(
     )
     industry_tags_json = tags_json(resolved_industries)
     ecosystem_tags_json = tags_json(resolved_ecosystems)
+    incoming_pay: dict[str, object] = {
+        "salary_min": salary_min,
+        "salary_max": salary_max,
+        "salary_currency": salary_currency,
+        "salary_period": salary_period,
+        "salary_min_annualized": salary_min_annualized,
+        "salary_max_annualized": salary_max_annualized,
+        "salary_source": salary_source,
+    }
 
     session = get_session()
     try:
@@ -1065,6 +1096,9 @@ def save_application(
                     existing.funding_stage = funding_stage
                 if total_funding and not existing.total_funding:
                     existing.total_funding = total_funding
+                # Same rule for pay: a re-scrape that now reads the whole
+                # posting fills a row saved without pay (SpaceX, Dec 2 2026).
+                _fill_missing_pay(existing, incoming_pay)
                 if ecosystem_tags_json != (getattr(existing, "ecosystem_tags", "") or "[]"):
                     existing.ecosystem_tags = ecosystem_tags_json
                     changed = True
@@ -1221,26 +1255,7 @@ def save_application(
                             # Seeing the same opening from another current
                             # source still confirms that it has not vanished.
                             cand.last_seen_at = _utcnow()
-                        if not cand.salary_min and salary_min:
-                            cand.salary_min = salary_min
-                            updated = True
-                        if not cand.salary_max and salary_max:
-                            cand.salary_max = salary_max
-                            updated = True
-                        if not cand.salary_currency and salary_currency:
-                            cand.salary_currency = salary_currency
-                            updated = True
-                        if not cand.salary_period and salary_period:
-                            cand.salary_period = salary_period
-                            updated = True
-                        if not cand.salary_min_annualized and salary_min_annualized:
-                            cand.salary_min_annualized = salary_min_annualized
-                            updated = True
-                        if not cand.salary_max_annualized and salary_max_annualized:
-                            cand.salary_max_annualized = salary_max_annualized
-                            updated = True
-                        if salary_source and not cand.salary_source:
-                            cand.salary_source = salary_source
+                        if _fill_missing_pay(cand, incoming_pay):
                             updated = True
                         if employment_type and not cand.employment_type:
                             cand.employment_type = employment_type
