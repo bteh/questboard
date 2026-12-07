@@ -32,13 +32,14 @@ caller and used only to resolve the target and read the dedup candidate pool.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import create_engine, literal, select
 from sqlalchemy.orm import Session
 
 from app.models.application import ApplicationRecord
-from app.services import application_service, local_agent_service
+from app.services import application_service, freshness, local_agent_service
 
 # The canonical, ordered stages a board row passes through. The first five are
 # the shared SQL read-path vocabulary (application_service.board_filter_conditions);
@@ -271,6 +272,28 @@ def _single_board_condition(**kwargs):
     return and_(*conds)
 
 
+_BASIS_EVIDENCE: dict[str, str] = {
+    "posted": "posted",
+    "updated": "updated by the source",
+    "listed": "still listed by a pull",
+    "verified_open": "link checked open",
+}
+
+
+def _freshness_gate(row: Any, window: int, explicit: bool) -> tuple[bool, str | None, float | None]:
+    """search_work's freshness gate for one row: (kept, basis, anchored age).
+
+    No basis with a known post date is stale. No basis with an unreadable
+    date stays for agent review under a saved default and is dropped by an
+    explicit window.
+    """
+    basis = freshness.gate_basis(row, window, explicit=explicit)
+    age = freshness._source_age_days(
+        getattr(row, "date_posted", None), getattr(row, "date_found", None)
+    )
+    return basis is not None or (age is None and not explicit), basis, age
+
+
 def _dedup_survives(
     db: Session,
     target: dict[str, Any],
@@ -318,11 +341,7 @@ def _dedup_survives(
     for r in rows:
         if roles and not local_agent_service._title_is_in_lane(r.job_title, roles):
             continue
-        age = local_agent_service._source_age_days(r.date_posted, r.date_found)
-        if window is not None and age is not None:
-            if age > window:
-                continue
-        elif explicit:
+        if window is not None and not _freshness_gate(r, window, explicit)[0]:
             continue
         survivors.append(r)
 
@@ -509,34 +528,28 @@ def _run_stage(stage, applied, one_row, db, row_data, filters, verticals, source
 
     if stage == "anchored_freshness":
         window = filters.get("posted_within_days")
-        explicit = bool(filters.get("freshness_explicit"))
-        age = local_agent_service._source_age_days(
-            row_data.get("date_posted"), row_data.get("date_found")
-        )
         if window is None:
+            age = freshness._source_age_days(
+                row_data.get("date_posted"), row_data.get("date_found")
+            )
             return StageResult(stage, True, "no freshness window set", applied=False,
                                detail={"anchored_age_days": age})
-        if age is not None:
-            ok = age <= window
-            return StageResult(
-                stage, ok,
-                f"anchored age {age:.1f}d within {window}d" if ok
-                else f"anchored age {age:.1f}d older than {window}d window",
-                {"anchored_age_days": age, "window": window},
-            )
-        # Unknown age: search_work keeps it under saved defaults (agent review),
-        # drops it only under an explicit freshness request.
-        if explicit:
-            return StageResult(
-                stage, False,
-                f"date unreadable and an explicit {window}-day window drops unknowns",
-                {"anchored_age_days": None, "window": window, "explicit": True},
-            )
-        return StageResult(
-            stage, True,
-            "date unreadable; kept for agent review (saved-default window)",
-            {"anchored_age_days": None, "window": window, "explicit": False},
-        )
+        explicit = bool(filters.get("freshness_explicit"))
+        ok, basis, age = _freshness_gate(SimpleNamespace(**row_data), window, explicit)
+        if basis is not None:
+            reason = f"fresh: {_BASIS_EVIDENCE[basis]} within {window}d"
+        elif age is not None and explicit:
+            reason = (f"posted {age:.1f}d ago; an explicit {window}d window "
+                      "counts only the posted date")
+        elif age is not None:
+            reason = f"posted {age:.1f}d ago, no newer evidence within {window}d"
+        elif explicit:
+            reason = f"date unreadable and an explicit {window}-day window drops unknowns"
+        else:
+            reason = "date unreadable; kept for agent review (saved-default window)"
+        return StageResult(stage, ok, reason, {
+            "anchored_age_days": age, "window": window, "basis": basis, "explicit": explicit,
+        })
 
     if stage == "dedup":
         if db is None:

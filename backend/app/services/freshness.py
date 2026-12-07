@@ -135,3 +135,18 @@ def freshness_basis(row: Any, window_days: int, now: datetime | None = None) -> 
     ):
         return "verified_open"
     return None
+
+
+def gate_basis(
+    row: Any, window_days: int, *, explicit: bool, now: datetime | None = None
+) -> str | None:
+    """The basis the board's freshness gate accepts for ``row``, or None.
+
+    An explicit posted window asks about the posted date, so only "posted"
+    counts there; the still-open evidence only widens a saved default. Both
+    search_work and the exclusion tracer call this so they cannot drift.
+    """
+    basis = freshness_basis(row, window_days, now=now)
+    if explicit and basis != "posted":
+        return None
+    return basis
