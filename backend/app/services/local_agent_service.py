@@ -33,7 +33,7 @@ from app.services import (
 )
 from app.services.fit_fingerprint import content_hash, fingerprint_matches
 from app.services.fit_order import order_by_tier
-from app.services.freshness import _source_age_days, freshness_basis
+from app.services.freshness import _source_age_days, gate_basis
 from app.services.searched_role_proposals import propose_searched_roles  # noqa: F401 (public API)
 from job_finder.job_trust import is_direct_source
 from job_finder.kinds import get_kinds, kind_for_vertical, vertical_values_for
@@ -1043,6 +1043,29 @@ def _licensed_conflicts(query: str, query_tokens: set[str], title: str | None) -
     return set()
 
 
+# AllTrails, Dec 7 2026: "Manager, Data Engineering and Applied Data Science"
+# and its BuiltIn copy "Data Science & Engineering Manager" are joint roles,
+# so "science" names a second discipline, not the whole job. The "and" must
+# sit in the segment that holds the conflict word: "Manager, Data Science -
+# Marketplace Intelligence & Forecasting" (Airbnb) stays a data science job.
+def _coordinated_conflicts(query: str, title: str | None) -> set[str]:
+    """Occupation words excused because their "X and Y" segment still names
+    the role's whole domain phrase once they are set aside. A conjunct that
+    carries one and the whole phrase ("Data Science and Analytics" for a data
+    lead) means the phrase only qualifies it, so nothing is excused."""
+    phrase = _domain_sequence(query)
+    excused: set[str] = set()
+    for segment in _TITLE_SEGMENT_SPLIT.split(str(title or "")):
+        parts = [_domain_sequence(p) for p in re.split(r"\s+(?:and|&)\s+", segment, flags=re.I)]
+        words = set().union(*parts) & (_OCCUPATION_CONFLICT_TOKENS - _GLOBAL_CONFLICT_TOKENS)
+        rest = [tok for part in parts for tok in part if tok not in words]
+        if len(parts) > 1 and phrase and _contains_run(rest, phrase) and not any(
+            words & set(part) and _contains_run(part, phrase) for part in parts
+        ):
+            excused |= words
+    return excused
+
+
 def _title_is_in_lane(title: str | None, queries: list[str]) -> bool:
     """Keep a candidate title that is a full role match (primary) OR shares a
     real domain word with a target role (adjacent).
@@ -1068,7 +1091,8 @@ def _title_is_in_lane(title: str | None, queries: list[str]) -> bool:
         query_tokens = _role_tokens(query)
         if not query_tokens:
             continue
-        if title_conflicts - _licensed_conflicts(query, query_tokens, title):
+        unexcused = title_conflicts - _licensed_conflicts(query, query_tokens, title)
+        if unexcused and unexcused - _coordinated_conflicts(query, title):
             continue
         # primary: the whole role family is present
         if query_tokens.issubset(title_tokens):
@@ -1599,14 +1623,11 @@ def _search_work_uncached(
             if not (arrived and not provably_stale):
                 continue
         basis = (
-            freshness_basis(row, effective_freshness_window, now=gate_now)
+            gate_basis(row, effective_freshness_window,
+                       explicit=posted_within_days is not None, now=gate_now)
             if effective_freshness_window is not None
             else None
         )
-        if posted_within_days is not None and basis not in (None, "posted"):
-            # An explicit posted window asks about the posted date; the
-            # still-open evidence only widens the saved default.
-            basis = None
         if basis is not None:
             freshness_bases[row.id] = basis
         else:
